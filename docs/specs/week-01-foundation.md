@@ -1,7 +1,7 @@
 # Spec W1: Foundation
 
 **PRD:** `docs/PRD.md` section 18, week 1 | **Requirements:** `OPS-4`, `OPS-5`, `NFR-8`, `NFR-9` (plus groundwork for `A1`-`A6`, `AUTH-1`, `SC-4`, `SC-5`)
-**Status:** Implemented | **Date:** 2026-12-09
+**Status:** Done | **Date:** 2026-12-09
 
 ## 1. Goal
 
