@@ -1,6 +1,8 @@
 # Kadha Studio: Product Requirements Document
 
-**Version:** 1.0 (Final) | **Status:** Approved for build | **License:** MIT (open source) | **Last updated:** 2026-11-27
+**Version:** 1.1 | **Status:** Approved for build | **License:** MIT (open source; the Remotion renderer has its own license, see section 20) | **Last updated:** 2026-12-09
+
+> **Change in 1.1 (ADR 0004):** Rendering moves from FFmpeg only to **Remotion** (React video compositions) for scenes, motion and animated captions, with FFmpeg kept for concat, audio mux and the final encode. The FFmpeg-only renderer stays as a license-free fallback (`RENDERER=ffmpeg`).
 **Owner:** Solo full-stack developer (part-time, evenings and weekends)
 
 > **Name:** Kadha (കഥ) is Malayalam for "story". The product helps a creator turn an idea into a story, and then into a finished short video.
@@ -107,7 +109,7 @@ Web app (Next.js, UI only)
   v
 API (FastAPI) ---- sends events ----> Inngest ---- runs light steps ----> API (Inngest endpoint)
                                          |
-                                         +---- runs render step ------> Worker (Python + FFmpeg)
+                                         +---- runs render step ------> Worker (Python + Remotion + FFmpeg)
 
 API and Worker both read and write:  Postgres  and  Object storage (Cloudflare R2; MinIO locally)
 API calls external providers:        Gemini, Tavily, ElevenLabs, Pexels
@@ -119,7 +121,7 @@ API calls external providers:        Gemini, Tavily, ElevenLabs, Pexels
 |---|---|
 | Web app | UI only. Never calls a provider or the database. |
 | API | REST routes, core use cases, light pipeline steps (research, script, voiceover, assets), status. |
-| Worker | Heavy media work: the FFmpeg render. Its own Inngest app. |
+| Worker | Heavy media work: the render (Remotion for scene segments, FFmpeg for concat, audio and final encode). Its own Inngest app. The worker image holds Python, Node, Remotion's headless Chrome and FFmpeg. |
 | Inngest | Durable multi-step execution, retries, step progress. |
 | Postgres | All structured data. |
 | Object storage | Audio, footage, caption files, rendered MP4. |
@@ -150,7 +152,7 @@ Pin the latest stable versions at project start and record them in `pyproject.to
 | Voice | ElevenLabs, default model `eleven_v4`, fallback `eleven_multilingual_v2` | `VERIFY` availability on your plan and the timestamps option. |
 | Research search | Tavily (`tavily-python` SDK) | Free plan has 1,000 credits a month. |
 | Stock media | Pexels API | Free. Attribution rules apply. |
-| Rendering | FFmpeg, ASS subtitles | No Remotion in the PoC (its license is not fully open source for teams of 4 or more). |
+| Rendering | Remotion (React + TypeScript) for scene segments and animated captions; FFmpeg for concat, audio mux and final encode | ADR 0004. Remotion is not MIT: free for individuals and companies of up to 3 people, a paid company license above that (`VERIFY`, section 20). `RENDERER=ffmpeg` keeps a license-free fallback. Pin the Remotion version exactly; all `remotion` and `@remotion/*` packages must share one version. |
 | Tooling | uv, Ruff, mypy, pytest, structlog, import-linter, Testcontainers | |
 | Local runtime | Docker Compose | Postgres, MinIO, Inngest dev server, web, api, worker. |
 
@@ -162,16 +164,18 @@ Pin the latest stable versions at project start and record them in `pyproject.to
 kadha-studio/
   apps/
     web/                Next.js UI (TypeScript); calls the API through a generated client
+    renderer/           Remotion project (TypeScript, React): the KadhaScene composition,
+                        caption and scene components, bundled fonts in public/fonts
   backend/              Python (uv workspace)
     pyproject.toml      Dependencies and tool config (ruff, mypy, pytest, import-linter)
     src/kadha_studio/
       core/             Domain models, use cases, ports (Protocols); no vendor imports
-      adapters/         Gemini, Tavily, ElevenLabs, Pexels, R2/MinIO, FFmpeg, and fakes
+      adapters/         Gemini, Tavily, ElevenLabs, Pexels, R2/MinIO, Remotion, FFmpeg, and fakes
       db/               SQLAlchemy models, Alembic migrations, repositories
       prompts/          Versioned prompt templates and Pydantic output schemas
       config/           Settings (pydantic-settings)
       api/              FastAPI app: routes, dependencies, Inngest functions for light steps
-      worker/           Inngest app for heavy jobs: FFmpeg render
+      worker/           Inngest app for heavy jobs: Remotion and FFmpeg render
     assets/fonts/       Bundled fonts (OFL licensed)
     tests/              unit/, contract/, integration/, e2e/, fixtures/
   docs/
@@ -227,7 +231,7 @@ Any state -> FAILED (records failed_step and error_code); retry resumes from fai
 | `script` | API | `project/script.requested` | selected topic, language, target_seconds | Hook[], Script, Scene[] | Gemini |
 | `voiceover` | API | `project/voiceover.requested` | Scene[] | Voiceover[] | ElevenLabs |
 | `assets` | API | `project/assets.requested` | Scene[].search_keywords | Asset[] | Pexels |
-| `render` | Worker | `project/render.requested` | Scene[], Voiceover[], Asset[] | RenderJob, MP4 | FFmpeg |
+| `render` | Worker | `project/render.requested` | Scene[], Voiceover[], Asset[] | RenderJob, MP4 | Remotion, FFmpeg |
 
 Each step function uses `step.run` blocks, records a `StepExecution`, and updates Project status only on success.
 
@@ -246,7 +250,7 @@ Each step function uses `step.run` blocks, records a `StepExecution`, and update
 | `INVALID_MODEL_OUTPUT` | No (after one internal retry) | LLM output failed schema validation twice. |
 | `QUOTA_EXCEEDED` | No | A daily limit from section 15 was reached. API returns HTTP 429. |
 | `ASSET_NOT_FOUND` | No | Handled by fallback `AST-5`; only raised if the fallback fails. |
-| `RENDER_FAILED` | Yes (once) | FFmpeg exited non-zero. Last 4 KB of stderr stored. |
+| `RENDER_FAILED` | Yes (once) | Remotion or FFmpeg exited non-zero or timed out. Last 4 KB of stderr stored. |
 | `VALIDATION_ERROR` | No | Bad API input. HTTP 422. |
 
 Non-retryable failures raise Inngest's `NonRetriableError`.
@@ -328,20 +332,22 @@ Each requirement has an ID. "AC" is the acceptance criterion a test or demo MUST
 
 | ID | Requirement | AC |
 |---|---|---|
-| CAP-1 | MUST build an ASS subtitle file from word timings, grouping at most 3 words and 24 characters per caption. | Golden-file test on the ASS output. |
-| CAP-2 | MUST style captions: bold sans-serif, white fill, black outline, centered, placed in the lower-middle area (about 65-75% of frame height). | Style lines asserted in the golden file. |
-| CAP-3 | MUST show a scene's `on_screen_text` in a separate top-aligned style during the first 3 seconds of that scene. | Golden file contains the event with the right timing. |
-| CAP-4 | MUST escape ASS special characters and MUST use bundled fonts via `fontsdir`. | Test with braces and backslashes renders correctly. |
+| CAP-1 | MUST build caption cues from word timings in a pure Python function, grouping at most 3 words and 24 characters per cue. Each cue keeps its words with their timings, relative to the scene start. Remotion draws the cues. | Golden-file test on the cue JSON. |
+| CAP-2 | MUST style captions: bold sans-serif, white fill, black outline, centered, placed in the lower-middle area (about 65-75% of frame height). The word being spoken MUST be highlighted (accent color and a short scale-in). | Golden still frame (`remotion still`) of a fixture scene; the style constants live in one `captionStyle.ts`. |
+| CAP-3 | MUST show a scene's `on_screen_text` in a separate top-aligned style during the first 3 seconds of that scene, with a short fade or slide in and out. | Cue JSON golden file has the on-screen text with the right timing; a still frame at 1 s shows it, one at 3.5 s does not. |
+| CAP-4 | MUST render any text safely (braces, backslashes, quotes, emoji) and MUST use only fonts bundled in `apps/renderer/public/fonts`, loaded and awaited before the first frame. No system or web fonts. | Fixture with braces, backslashes and emoji renders without error; the render works with networking off. |
 
 ### 10.7 Render
 
 | ID | Requirement | AC |
 |---|---|---|
 | RND-1 | MUST produce an MP4 that meets section 14. | `ffprobe` shows 1080x1920, H.264, AAC, 30 fps, duration within 1 s of the sum of scene durations. |
-| RND-2 | MUST run only in the worker. | The API image does not contain FFmpeg. |
-| RND-3 | MUST cache per-scene segments by input hash so unchanged scenes are not re-rendered. | Re-render after one scene edit renders one segment. |
+| RND-2 | MUST run only in the worker. | The API image contains neither FFmpeg, Node, Remotion nor Chrome. |
+| RND-3 | MUST cache per-scene segments by input hash so unchanged scenes are not re-rendered. The hash includes the renderer version (the Remotion bundle hash). | Re-render after one scene edit renders one segment. |
 | RND-4 | MUST report progress as `{done, total}` scenes. | Status shows progress while rendering. |
-| RND-5 | MUST fail with `RENDER_FAILED` and store the last 4 KB of FFmpeg stderr. | Forced failure stores the stderr tail. |
+| RND-5 | MUST fail with `RENDER_FAILED` and store the last 4 KB of the failing process's stderr (Remotion or FFmpeg). | Forced failure stores the stderr tail. |
+| RND-8 | MUST pick the renderer from `RENDERER` (`remotion` default, `ffmpeg` fallback). Both implement the `Renderer` port and produce output that meets section 14. The `ffmpeg` fallback MAY use static captions and no motion. | Contract test runs against both renderers. |
+| RND-9 | MUST render offline: Remotion reads media only from the job's temp directory (`--public-dir`), never from the network. | Render passes with the worker's network cut off, apart from storage. |
 | RND-6 | MUST enforce a maximum of 90 seconds output and a 10 minute timeout. | Longer input is rejected; a hung process is killed. |
 | RND-7 | SHOULD create a JPEG thumbnail from the first frame. | `thumbnail_key` set. |
 
@@ -484,7 +490,8 @@ class Renderer(Protocol):
 - `TavilySearch`: basic search depth; 1 credit per call.
 - `PexelsMedia`: send the API key in the `Authorization` header; request portrait orientation; return author and page URL for attribution.
 - `S3Storage`: works against R2 and MinIO through `S3_ENDPOINT_URL`.
-- `FfmpegRenderer`: pure command builders (section 14) plus a subprocess runner with timeout.
+- `RemotionRenderer` (default): a pure function builds each scene's input props (JSON) and the `npx remotion render` argument list; a subprocess runner with timeout runs it. It uses the FFmpeg command builders for concat, audio and the final pass. No Node code is imported into Python; the only interface is the CLI plus a props file.
+- `FfmpegRenderer` (fallback): pure command builders (section 14) plus a subprocess runner with timeout.
 
 **Fakes (deterministic, no network)**
 
@@ -547,21 +554,40 @@ class ScriptOutput(BaseModel):
 
 **Timing:** For scene `i`, `duration_i = max(voiceover_i.duration_s + 0.25, 2.0)`. `start_i` is the sum of earlier durations. Caption times are offset by `start_i`.
 
-**Pipeline (worker):**
+**Pipeline (worker, `RENDERER=remotion`):**
 
-1. Download assets, audio, and fonts to a temp directory.
-2. **Segment per scene:** scale-to-cover and center-crop the clip to 1080x1920 at 30 fps; trim to `duration_i`; if the clip is shorter, loop it; if the asset is an image, apply a gentle zoom for `duration_i`; if there is no asset, render the solid-color fallback. Output a silent H.264 segment (CRF 18). Cache the segment by `sha256(asset_key + duration + filters)`.
-3. **Concatenate** segments with the concat demuxer (`-c copy`).
-4. **Audio:** concatenate scene voiceovers, padding each to `duration_i` with silence.
-5. **Final pass:** mux the audio, burn the ASS captions with the `ass` filter and `fontsdir`, and encode with the settings above.
-6. Upload the MP4 and thumbnail; update `RenderJob`.
+1. Download assets and audio into the job's temp directory, which is passed to Remotion as `--public-dir`.
+2. **Segment per scene (Remotion):** render the `KadhaScene` composition once per scene with that scene's props: `{asset: {file, kind, width, height, duration_s} | null, duration_s, cues, on_screen_text, theme}`. The composition is 1080x1920 at 30 fps, and its length comes from `duration_i` through `calculateMetadata`. Inside it:
+   - **Video:** cover-fit and center (`objectFit: cover`); loop if shorter than the scene. Use `OffthreadVideo`.
+   - **Image:** a slow Ken Burns zoom and pan over `duration_i`.
+   - **No asset:** a solid or gradient background with the on-screen text large in the center (AST-5).
+   - **Captions:** the CAP-1 cues, with the current word highlighted (CAP-2), plus the on-screen text for the first 3 s (CAP-3).
+   - **Transitions:** a short fade-in over the first 6 frames of every scene after the first. Transitions stay inside the scene so segments can be cached and concatenated.
+   Render a silent H.264 segment (`--codec h264 --crf 18 --muted`, `yuv420p`). Cache it by `sha256(scene props + asset_key + renderer bundle hash)`.
+3. **Concatenate** the segments with the FFmpeg concat demuxer (`-c copy`).
+4. **Audio (FFmpeg):** concatenate the scene voiceovers, padding each to `duration_i` with silence.
+5. **Final pass (FFmpeg):** mux the audio and encode with the output settings above. Captions are already in the frames, so there is no subtitle burn.
+6. Make the thumbnail (RND-7), upload the MP4 and the thumbnail, and update `RenderJob`.
 
-**Command builders are pure functions** (`build_segment_cmd`, `build_concat_cmd`, `build_final_cmd`) that take a plan and return argument lists. They are covered by golden-file tests. The subprocess runner is separate.
+With `RENDERER=ffmpeg`, step 2 uses `build_segment_cmd` (scale-to-cover, trim or loop, image zoom, solid fallback), and the final pass burns static ASS captions with the `ass` filter and `fontsdir`. This extends the Week 2 `FfmpegRenderer`.
 
-**Captions (ASS):**
+**Pure builders, tested with golden files:**
 
-- Fonts bundled in `backend/assets/fonts` (SIL OFL fonts). Start with Noto Sans Bold. For Malayalam later, add Noto Sans Malayalam and `VERIFY` that the FFmpeg build's libass uses HarfBuzz for correct shaping.
-- Caption style: bold, white, black outline, centered, lower-middle. On-screen text style: top-aligned, smaller, shown for the first 3 seconds of its scene.
+- Python: `build_caption_cues`, `build_scene_props`, `build_remotion_cmd`, `build_concat_cmd`, `build_audio_cmd`, `build_final_cmd`.
+- The renderer project: a few `remotion still` golden frames of fixture scenes (video, image, no asset, long caption), compared with a small pixel tolerance.
+
+The subprocess runner is separate from the builders. `REMOTION_CONCURRENCY` sets Remotion's `--concurrency`.
+
+**Remotion project (`apps/renderer`):**
+
+- One composition, `KadhaScene`, with a Zod schema for its props. Python writes props that match that schema; a contract test validates the Python fixture JSON against the Zod schema.
+- The worker image bundles the project once at build time (`npx remotion bundle`) and renders from the bundle, so there is no bundling per job.
+- Remotion's Chrome Headless Shell is installed at image build (`npx remotion browser ensure`), never at runtime.
+
+**Fonts and caption style:**
+
+- SIL OFL fonts live in `apps/renderer/public/fonts` and load with `@remotion/fonts` (or `FontFace`) before the first frame. Start with Noto Sans Bold. For Malayalam later, add Noto Sans Malayalam; Chrome shapes complex scripts with HarfBuzz, so shaping comes with the renderer (still `VERIFY` with a test render). The FFmpeg fallback keeps its own copy in `backend/assets/fonts`.
+- Caption style: bold, white, black outline, centered, lower-middle, with the spoken word highlighted. On-screen text style: top-aligned, smaller, shown for the first 3 seconds of its scene.
 
 ---
 
@@ -590,6 +616,9 @@ All settings load through `pydantic-settings` into one typed object. `.env.examp
 | `ELEVENLABS_FALLBACK_MODEL` | `eleven_multilingual_v2` | Fallback model |
 | `ELEVENLABS_VOICE_IDS` | none | Comma-separated voice ids; first is the default |
 | `PEXELS_API_KEY` | none | Stock media key |
+| `RENDERER` | `remotion` | `remotion` or `ffmpeg` (license-free fallback, RND-8) |
+| `REMOTION_CONCURRENCY` | `2` | Remotion `--concurrency` per render; tune against NFR-2 |
+| `REMOTION_BUNDLE_DIR` | `/app/renderer-bundle` | Prebuilt Remotion bundle in the worker image |
 | `MAX_VIDEO_SECONDS` | `90` | Hard cap |
 | `DAILY_LLM_CALL_LIMIT` | `200` | Per user per day |
 | `DAILY_TTS_CHARACTER_LIMIT` | `10000` | Per user per day |
@@ -602,7 +631,7 @@ All settings load through `pydantic-settings` into one typed object. `.env.examp
 | ID | Area | Requirement |
 |---|---|---|
 | NFR-1 | Performance | Hooks and script return first results in under 15 seconds. |
-| NFR-2 | Performance | A 60-second video renders in under 5 minutes on a modest 2-vCPU server. |
+| NFR-2 | Performance | A 60-second video renders in under 5 minutes on a modest 2-vCPU server with at least 4 GB RAM (Remotion's headless Chrome needs the memory). `VERIFY` with a benchmark in Week 6; if Remotion misses it, cache segments more aggressively, lower the segment quality, or raise the server size before falling back to `ffmpeg`. |
 | NFR-3 | Reliability | Retried steps never repeat paid provider calls (section 9.3). |
 | NFR-4 | Security | Media served only through signed URLs; secrets only in environment variables; never logged. |
 | NFR-5 | Security | Input limits: topic_input 500 chars; scene text 600 chars; reject larger with 422. |
@@ -621,7 +650,8 @@ All settings load through `pydantic-settings` into one typed object. `.env.examp
 - **Unit (pytest):** core use cases against fakes, no network.
 - **Contract:** one shared suite per port, run against the fake and optionally the real adapter (marked `@pytest.mark.live`, skipped by default).
 - **Integration:** repositories and the state machine against a real Postgres (Testcontainers).
-- **Golden-file:** prompt rendering, ASS output, and FFmpeg commands.
+- **Golden-file:** prompt rendering, caption cues, scene props and Remotion commands, FFmpeg commands, ASS output (fallback), and Remotion still frames of fixture scenes.
+- **Renderer project (`apps/renderer`, runs in CI):** `npm run typecheck`, a Zod contract test against the Python fixture props, and a smoke render of a 2-second fixture scene.
 - **End-to-end (fake mode, runs in CI):**
   - `E2E-1`: create project, research, pick topic, script, voiceover, assets, render, export. `ffprobe` confirms 1080x1920, H.264, AAC, 30 fps, duration within 1 second of the expected total.
   - `E2E-2`: delete project removes rows and storage keys.
@@ -650,7 +680,7 @@ Build in vertical slices. Each week ends with something runnable.
 | 3 | Real research and script: Tavily and Gemini adapters, agent, hooks, script, storyboard | `RES-*`, `SCR-1` to `SCR-4` |
 | 4 | Storyboard editor UI, script versions, export of the plan. **Release v0.1.** | `SCR-5` to `SCR-8`, `UI-1` to `UI-3` |
 | 5 | Pexels assets and ElevenLabs voiceover per scene | `AST-*`, `VOX-1` to `VOX-5` |
-| 6 | Captions from word timings and the FFmpeg render on the worker | `CAP-*`, `VOX-6`, `RND-3` to `RND-7` |
+| 6 | Remotion renderer (`apps/renderer`, `KadhaScene`), animated captions from word timings, and the render on the worker; FFmpeg kept as the fallback | `CAP-*`, `VOX-6`, `RND-3` to `RND-9` |
 | 7 | Hardening: retries, idempotency, usage limits, progress UI, error states | `OPS-1` to `OPS-3`, `UI-2`, `NFR-3`, `NFR-5` |
 | 8 | PoC review against SC-1 to SC-5, recorded demo, README. **Release v0.2 (PoC complete).** | `SC-*`, `UI-4`, `EXP-*` |
 
@@ -659,6 +689,8 @@ Build-time checks:
 - [ ] Before week 1: confirm the Inngest Python SDK version you install supports FastAPI and your Python version.
 - [ ] Before week 3: check the free-tier limits for `gemini-4-hydrogen` in Google AI Studio and which API style your SDK uses.
 - [ ] Week 5: confirm `eleven_v4` works on your ElevenLabs plan and returns usable word timings; if not, use `eleven_multilingual_v2` or forced alignment.
+- [ ] Before week 6: read the current Remotion license and confirm you qualify for the free tier; pin the latest stable Remotion version; check that its headless Chrome runs in the worker's base image (Debian/Ubuntu, not Alpine).
+- [ ] Week 6: benchmark a 60-second render against NFR-2 and record the result in the spec.
 
 ---
 
@@ -692,7 +724,7 @@ These are starting thresholds; adjust after the first benchmark.
 - **Pexels:** free API with attribution and usage rules; show attribution in exports.
 - **YouTube Data API:** daily quota units, costly uploads, and unverified projects may be limited to private uploads until audited. Use test mode first.
 - **Instagram Graph API:** needs a Business or Creator account linked to a Facebook Page, plus app review.
-- **Remotion:** free only for individuals and small teams; not used in the PoC.
+- **Remotion:** used for rendering (ADR 0004). It is source-available under the Remotion License, not MIT. It is free for individuals, non-profits, and for-profit companies with up to 3 employees; larger companies need a paid company license. Kadha Studio's own code stays MIT. The README MUST say that `apps/renderer` depends on Remotion under its own terms, and that `RENDERER=ffmpeg` avoids it. Re-check the terms before each release.
 - **Open source:** never commit API keys or OAuth secrets. People who self-host bring their own keys.
 - **Policies change.** Re-check current terms for every integration before building it.
 
@@ -703,7 +735,8 @@ These are starting thresholds; adjust after the first benchmark.
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Scope creep | Nothing ships | Strict weekly slices; section 4 is binding |
-| Rendering complexity and cost | Slow or failing jobs | FFmpeg only, per-scene caching, caps, timeouts |
+| Rendering complexity and cost | Slow or failing jobs; a heavier worker image (Node and Chrome) | Per-scene caching, a prebuilt bundle, caps, timeouts, a benchmark in Week 6, and the `ffmpeg` fallback |
+| Remotion license | Self-hosters at companies of 4 or more need a paid license | Document it in the README; `RENDERER=ffmpeg` fallback; Remotion code only in `apps/renderer` and the `RemotionRenderer` adapter |
 | Free-tier limits (Gemini, Tavily, ElevenLabs, YouTube quota) | Features throttled | Ports, caching, backoff, usage caps, paid tier later |
 | Weak research or script quality | Poor output | Source-bound research, schema validation, user edits |
 | Voice or language quality (later languages) | Poor multilingual output | Benchmark before enabling a language |
@@ -730,7 +763,7 @@ These are starting thresholds; adjust after the first benchmark.
 | Voice | ElevenLabs (`eleven_v4`, fallback `eleven_multilingual_v2`) | Owner's choice; many languages |
 | Word timings | ElevenLabs timestamps | No extra tool; Whisper later for uploads |
 | Search | Tavily free plan | Built for agents; Gemini grounding has little free quota |
-| Rendering | FFmpeg only | Fully open source; no license friction |
+| Rendering | Remotion for scenes and captions; FFmpeg for concat, audio and final encode; `ffmpeg` fallback (ADR 0004, replaces "FFmpeg only") | Richer motion and animated word-level captions that hold viewers on Shorts and Reels; a solo owner fits the free license tier (`VERIFY`); the fallback keeps a license-free path |
 | Hosting | Docker Compose locally, one VPS later | Cheapest and reproducible |
 | License | MIT | Simple and reusable |
 | YouTube publishing | After the PoC review | Keeps the PoC slice small |
