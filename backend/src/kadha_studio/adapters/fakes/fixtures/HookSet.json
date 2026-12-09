@@ -1,0 +1,9 @@
+{
+  "hooks": [
+    {"text": "What if your heart had two backups?", "style": "question"},
+    {"text": "An octopus has three hearts, and one of them stops when it swims.", "style": "bold_claim"},
+    {"text": "Stop scrolling. This animal breaks every rule of biology.", "style": "pattern_interrupt"},
+    {"text": "A diver once watched an octopus's heart stop mid-swim.", "style": "story"},
+    {"text": "Three hearts, blue blood, nine brains: one animal.", "style": "stat"}
+  ]
+}

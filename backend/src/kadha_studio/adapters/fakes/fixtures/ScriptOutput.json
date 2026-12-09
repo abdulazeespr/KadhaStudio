@@ -1,0 +1,41 @@
+{
+  "title": "Why octopuses have three hearts",
+  "call_to_action": "Follow for one strange animal fact every day.",
+  "scenes": [
+    {
+      "narration": "What if your heart had two backups? An octopus lives that way every single day.",
+      "visual_description": "Close-up of an octopus gliding over a coral reef.",
+      "on_screen_text": "3 hearts?!",
+      "search_keywords": ["octopus", "coral reef"],
+      "est_duration_s": 12
+    },
+    {
+      "narration": "Two small hearts push blood through the gills, where it picks up oxygen from the water.",
+      "visual_description": "Slow pan across octopus gills moving in clear water.",
+      "on_screen_text": "2 gill hearts",
+      "search_keywords": ["octopus gills", "underwater close up"],
+      "est_duration_s": 12
+    },
+    {
+      "narration": "The third heart sends that oxygen-rich blood around the rest of the body.",
+      "visual_description": "Octopus stretching its arms across the sea floor.",
+      "on_screen_text": "1 body heart",
+      "search_keywords": ["octopus arms", "sea floor"],
+      "est_duration_s": 12
+    },
+    {
+      "narration": "Here is the strange part: when an octopus swims, that main heart stops beating.",
+      "visual_description": "Octopus jetting away through open water.",
+      "on_screen_text": "It stops?",
+      "search_keywords": ["octopus swimming", "open ocean"],
+      "est_duration_s": 12
+    },
+    {
+      "narration": "That is why octopuses prefer crawling. Swimming leaves them out of breath, fast.",
+      "visual_description": "Octopus crawling slowly between rocks.",
+      "on_screen_text": null,
+      "search_keywords": ["octopus crawling", "rocks"],
+      "est_duration_s": 12
+    }
+  ]
+}

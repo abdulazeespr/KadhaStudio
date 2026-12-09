@@ -1,0 +1,96 @@
+[project]
+name = "kadha-studio"
+version = "0.0.1"
+description = "Kadha Studio backend: topic to finished short video"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "aioboto3>=15.5.0",
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
+    "fastapi>=0.166.0",
+    "inngest>=0.5.20",
+    "jinja2>=3.1.6",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "structlog>=26.1.0",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kadha_studio"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "import-linter>=2.17",
+    "mypy>=2.4.1",
+    "psycopg2-binary>=2.9.13",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+    "testcontainers[minio,postgres]>=4.15.0",
+    "types-aioboto3[s3]>=15.5.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "ASYNC", "S", "PT", "N"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108"]
+"src/kadha_studio/db/migrations/versions/**" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["kadha_studio"]
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["inngest.*", "testcontainers.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+markers = [
+    "live: calls a real provider; skipped unless --live is given",
+    "integration: needs Docker (Testcontainers)",
+]
+
+[tool.importlinter]
+root_package = "kadha_studio"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Dependencies point inward (PRD A6); api and worker never import each other (A1)"
+type = "layers"
+layers = [
+    "kadha_studio.api | kadha_studio.worker",
+    "kadha_studio.adapters | kadha_studio.db | kadha_studio.prompts",
+    "kadha_studio.config",
+    "kadha_studio.core",
+]
+
+[[tool.importlinter.contracts]]
+name = "core imports no vendor SDK or framework (PRD A2)"
+type = "forbidden"
+source_modules = ["kadha_studio.core"]
+forbidden_modules = [
+    "fastapi", "starlette", "sqlalchemy", "alembic", "inngest", "aioboto3", "boto3",
+    "botocore", "structlog", "jinja2", "pydantic_settings", "httpx",
+]

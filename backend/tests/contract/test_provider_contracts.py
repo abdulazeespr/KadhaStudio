@@ -1,0 +1,149 @@
+"""Shared contracts for LLM, search, TTS and stock ports (W1-AC5).
+
+Week 3 and 5 add the real adapters as further subclasses marked `@pytest.mark.live`.
+"""
+
+import io
+import wave
+
+import pytest
+from pydantic import BaseModel
+
+from kadha_studio.adapters.fakes import FakeLlm, FakeSearch, FakeStock, FakeTts
+from kadha_studio.core.errors import ErrorCode, KadhaError
+from kadha_studio.core.ports import (
+    LlmProvider,
+    SearchProvider,
+    StockMediaProvider,
+    TtsProvider,
+)
+from kadha_studio.prompts.schemas import HookSet, ResearchOutput, ScriptOutput
+
+
+class LlmContract:
+    @pytest.fixture
+    def llm(self) -> LlmProvider:
+        raise NotImplementedError
+
+    @pytest.mark.parametrize("schema", [ResearchOutput, HookSet, ScriptOutput])
+    async def test_returns_instance_of_schema(
+        self, llm: LlmProvider, schema: type[BaseModel]
+    ) -> None:
+        result = await llm.generate(system="You are a test.", user="Octopus facts", schema=schema)
+        assert isinstance(result, schema)
+
+
+class SearchContract:
+    @pytest.fixture
+    def search(self) -> SearchProvider:
+        raise NotImplementedError
+
+    async def test_results_have_urls_and_respect_max(self, search: SearchProvider) -> None:
+        results = await search.search("octopus hearts", max_results=3)
+        assert 0 < len(results) <= 3
+        assert all(r.url.startswith("http") and r.title for r in results)
+
+
+class TtsContract:
+    @pytest.fixture
+    def tts(self) -> TtsProvider:
+        raise NotImplementedError
+
+    async def test_audio_and_timings_are_consistent(self, tts: TtsProvider) -> None:
+        text = "An octopus has three hearts and blue blood."
+        result = await tts.synthesize(text=text, language="en", voice_id="v1")
+        assert result.audio
+        assert result.duration_s > 0
+        assert result.characters_used >= len(text)
+        previous_end = 0.0
+        for timing in result.word_timings:
+            assert previous_end <= timing.start_s <= timing.end_s <= result.duration_s + 1e-6
+            previous_end = timing.end_s
+
+
+class StockContract:
+    @pytest.fixture
+    def stock(self) -> StockMediaProvider:
+        raise NotImplementedError
+
+    async def test_image_search_has_attribution(self, stock: StockMediaProvider) -> None:
+        assets = await stock.search("octopus", kind="image", max_results=4)
+        assert 0 < len(assets) <= 4
+        for asset in assets:
+            assert asset.kind == "image"
+            assert asset.author
+            assert asset.page_url.startswith("http")
+            assert asset.height > asset.width  # portrait by default
+
+    async def test_download_returns_bytes(self, stock: StockMediaProvider) -> None:
+        (asset, *_) = await stock.search("reef", kind="image", max_results=1)
+        assert len(await stock.download(asset)) > 0
+
+
+class TestFakeLlm(LlmContract):
+    @pytest.fixture
+    def llm(self) -> LlmProvider:
+        return FakeLlm()
+
+    async def test_unknown_schema_is_invalid_output(self) -> None:
+        class Unknown(BaseModel):
+            x: int
+
+        with pytest.raises(KadhaError) as err:
+            await FakeLlm().generate(system="", user="", schema=Unknown)
+        assert err.value.code is ErrorCode.INVALID_MODEL_OUTPUT
+
+    async def test_overrides_and_call_log(self) -> None:
+        llm = FakeLlm(overrides={"HookSet": {"hooks": []}})
+        result = await llm.generate(system="s", user="u", schema=HookSet)
+        assert result.hooks == []
+        assert llm.calls == [("HookSet", "s", "u")]
+
+
+class TestFakeSearch(SearchContract):
+    @pytest.fixture
+    def search(self) -> SearchProvider:
+        return FakeSearch()
+
+    async def test_records_queries(self) -> None:
+        search = FakeSearch()
+        await search.search("a")
+        await search.search("b")
+        assert search.queries == ["a", "b"]
+
+
+class TestFakeTts(TtsContract):
+    @pytest.fixture
+    def tts(self) -> TtsProvider:
+        return FakeTts()
+
+    @pytest.mark.parametrize(("words", "seconds"), [(1, 1.0), (3, 1.0), (4, 2.0), (9, 3.0)])
+    async def test_one_second_per_three_words(self, words: int, seconds: float) -> None:
+        result = await FakeTts().synthesize(
+            text=" ".join(["w"] * words), language="en", voice_id="v"
+        )
+        assert result.duration_s == seconds
+        assert len(result.word_timings) == words
+        with wave.open(io.BytesIO(result.audio)) as wav:
+            assert wav.getnframes() / wav.getframerate() == pytest.approx(seconds)
+
+
+class TestFakeStock(StockContract):
+    @pytest.fixture
+    def stock(self) -> StockMediaProvider:
+        return FakeStock()
+
+    async def test_video_search_is_empty_until_week_2(self) -> None:
+        assert await FakeStock().search("octopus", kind="video") == []
+
+    async def test_download_is_a_png_of_the_stated_size(self) -> None:
+        stock = FakeStock()
+        (asset,) = await stock.search("reef", kind="image", max_results=1)
+        data = await stock.download(asset)
+        assert data.startswith(b"\x89PNG\r\n\x1a\n")
+        width = int.from_bytes(data[16:20], "big")
+        height = int.from_bytes(data[20:24], "big")
+        assert (width, height) == (asset.width, asset.height) == (1080, 1920)
+
+    async def test_at_most_six_candidates(self) -> None:
+        assert len(await FakeStock().search("octopus", kind="image", max_results=10)) == 6

@@ -1,0 +1,34 @@
+{
+  "topics": [
+    {
+      "title": "Why octopuses have three hearts",
+      "angle": "Weird anatomy explained in under a minute",
+      "rationale": "Surprising fact with a clear payoff; strong curiosity gap.",
+      "source_urls": ["https://example.com/kadha/1"]
+    },
+    {
+      "title": "The 2-minute rule that beats procrastination",
+      "angle": "One habit, shown in a real morning",
+      "rationale": "Evergreen self-improvement topic with a concrete action.",
+      "source_urls": ["https://example.com/kadha/2", "https://example.com/kadha/3"]
+    },
+    {
+      "title": "How monsoon clouds form over Kerala",
+      "angle": "Science of the rains, told as a journey of one raindrop",
+      "rationale": "Seasonal interest and strong visuals from stock footage.",
+      "source_urls": ["https://example.com/kadha/4"]
+    },
+    {
+      "title": "The hidden cost of free apps",
+      "angle": "Follow the data from tap to advertiser",
+      "rationale": "Common question with a myth to bust.",
+      "source_urls": ["https://example.com/kadha/5"]
+    },
+    {
+      "title": "Three cooking mistakes that ruin rice",
+      "angle": "Before-and-after comparisons",
+      "rationale": "Practical, visual and easy to act on.",
+      "source_urls": ["https://example.com/kadha/6", "https://example.com/kadha/7"]
+    }
+  ]
+}
