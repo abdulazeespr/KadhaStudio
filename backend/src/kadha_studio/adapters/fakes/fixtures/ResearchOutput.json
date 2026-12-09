@@ -1,34 +1,70 @@
-{
-  "topics": [
-    {
-      "title": "Why octopuses have three hearts",
-      "angle": "Weird anatomy explained in under a minute",
-      "rationale": "Surprising fact with a clear payoff; strong curiosity gap.",
-      "source_urls": ["https://example.com/kadha/1"]
-    },
-    {
-      "title": "The 2-minute rule that beats procrastination",
-      "angle": "One habit, shown in a real morning",
-      "rationale": "Evergreen self-improvement topic with a concrete action.",
-      "source_urls": ["https://example.com/kadha/2", "https://example.com/kadha/3"]
-    },
-    {
-      "title": "How monsoon clouds form over Kerala",
-      "angle": "Science of the rains, told as a journey of one raindrop",
-      "rationale": "Seasonal interest and strong visuals from stock footage.",
-      "source_urls": ["https://example.com/kadha/4"]
-    },
-    {
-      "title": "The hidden cost of free apps",
-      "angle": "Follow the data from tap to advertiser",
-      "rationale": "Common question with a myth to bust.",
-      "source_urls": ["https://example.com/kadha/5"]
-    },
-    {
-      "title": "Three cooking mistakes that ruin rice",
-      "angle": "Before-and-after comparisons",
-      "rationale": "Practical, visual and easy to act on.",
-      "source_urls": ["https://example.com/kadha/6", "https://example.com/kadha/7"]
-    }
-  ]
-}
+[
+  {
+    "topics": [
+      {
+        "title": "Why octopuses have three hearts",
+        "angle": "Weird anatomy explained in under a minute",
+        "rationale": "Surprising fact with a clear payoff; strong curiosity gap.",
+        "source_urls": ["https://example.com/kadha/1"]
+      },
+      {
+        "title": "The 2-minute rule that beats procrastination",
+        "angle": "One habit, shown in a real morning",
+        "rationale": "Evergreen self-improvement topic with a concrete action.",
+        "source_urls": ["https://example.com/kadha/2", "https://example.com/kadha/3"]
+      },
+      {
+        "title": "How monsoon clouds form over Kerala",
+        "angle": "Science of the rains, told as a journey of one raindrop",
+        "rationale": "Seasonal interest and strong visuals from stock footage.",
+        "source_urls": ["https://example.com/kadha/4"]
+      },
+      {
+        "title": "The hidden cost of free apps",
+        "angle": "Follow the data from tap to advertiser",
+        "rationale": "Common question with a myth to bust.",
+        "source_urls": ["https://example.com/kadha/5"]
+      },
+      {
+        "title": "Three cooking mistakes that ruin rice",
+        "angle": "Before-and-after comparisons",
+        "rationale": "Practical, visual and easy to act on.",
+        "source_urls": ["https://example.com/kadha/6", "https://example.com/kadha/7"]
+      }
+    ]
+  },
+  {
+    "topics": [
+      {
+        "title": "Why cats always land on their feet",
+        "angle": "Slow motion breaks down the twist",
+        "rationale": "Familiar sight with a physics surprise.",
+        "source_urls": ["https://example.com/kadha/8"]
+      },
+      {
+        "title": "The tiny habit that fixes bad sleep",
+        "angle": "One evening routine, step by step",
+        "rationale": "Large audience and a simple action.",
+        "source_urls": ["https://example.com/kadha/1", "https://example.com/kadha/2"]
+      },
+      {
+        "title": "How coconut trees survive storms",
+        "angle": "The trunk that bends instead of breaking",
+        "rationale": "Local interest and dramatic footage.",
+        "source_urls": ["https://example.com/kadha/3"]
+      },
+      {
+        "title": "What happens to your phone's battery overnight",
+        "angle": "Myths versus what the chemistry says",
+        "rationale": "Everyday question with a clear answer.",
+        "source_urls": ["https://example.com/kadha/4"]
+      },
+      {
+        "title": "Why spicy food makes you sweat",
+        "angle": "Your body thinks it is on fire",
+        "rationale": "Relatable, funny and easy to visualise.",
+        "source_urls": ["https://example.com/kadha/5", "https://example.com/kadha/6"]
+      }
+    ]
+  }
+]

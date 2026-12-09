@@ -1,29 +1,23 @@
-"""Research step, walking-skeleton version (spec W2 3.3). Week 3 adds the RES-* agent."""
+"""Research step (PRD 9.2, RES-1 to RES-6). The agent itself is in `research_agent`."""
 
 from typing import Any
 from uuid import UUID
 
 from kadha_studio.api.container import Container
+from kadha_studio.api.steps.research_agent import run_research
 from kadha_studio.core.domain import StepState
 from kadha_studio.core.idempotency import OutputRef
-from kadha_studio.core.ports import SearchResult
 from kadha_studio.db.models import ResearchRun, Topic
 from kadha_studio.db.projects import get_project
 from kadha_studio.db.step_runner import StepHandler
-from kadha_studio.prompts.schemas import ResearchOutput
+from kadha_studio.prompts.render import VERSIONS
 
-EXPLORE_QUERY = "trending short video topics this week"
-
-SYSTEM = (
-    "You suggest short-form video topics. Use only the search results given. "
-    "Return 5 to 8 ideas, each with a title, an angle, a rationale and source URLs."
-)
+PROMPTS = ("research_plan", "research_gaps", "research_synthesis")
 
 
-def _user_prompt(topic: str | None, language: str, results: list[SearchResult]) -> str:
-    lines = [f"Topic: {topic or 'open exploration'}", f"Language: {language}", "Results:"]
-    lines += [f"- {r.title} ({r.url}): {r.snippet}" for r in results]
-    return "\n".join(lines)
+def _exclude_titles(data: dict[str, Any]) -> list[str]:
+    titles = {" ".join(str(t).split()) for t in data.get("exclude_titles") or []}
+    return sorted(t for t in titles if t)
 
 
 async def prepare(
@@ -31,35 +25,46 @@ async def prepare(
 ) -> tuple[Any, StepHandler]:
     async with container.sessions() as session:
         project = await get_project(session, project_id)
-        topic, language = project.topic_input, project.language
-    query: str = data.get("query") or topic or EXPLORE_QUERY
-    inputs = {"topic_input": topic, "language": language, "query": query}
+        topic_input, language = project.topic_input, project.language
+    query: str | None = data.get("query") or None
+    topic = query or topic_input  # RES-1: None means open exploration
+    exclude = _exclude_titles(data)
+    inputs = {
+        "topic": topic,
+        "language": language,
+        "exclude_titles": exclude,
+        "prompts": {name: VERSIONS[name] for name in PROMPTS},
+    }
 
     async def handler() -> OutputRef:
         async with container.sessions() as session:
             run = ResearchRun(
                 project_id=project_id,
-                query=data.get("query"),
+                query=query,
                 state=StepState.RUNNING.value,
                 queries_run=[],
             )
             session.add(run)
             await session.commit()
-            try:
-                results = await container.providers.search.search(query)
-                run.queries_run = [query]
+
+            async def on_query(q: str) -> None:  # RES-4: visible while the run is active
+                run.queries_run = [*run.queries_run, q]
                 await session.commit()
-                output = await container.providers.llm.generate(
-                    system=SYSTEM,
-                    user=_user_prompt(topic, language, results),
-                    schema=ResearchOutput,
+
+            try:
+                result = await run_research(
+                    container.providers.llm,
+                    container.providers.search,
+                    topic=topic,
+                    language=language,
+                    exclude_titles=exclude,
+                    on_query=on_query,
                 )
             except Exception:
                 run.state = StepState.FAILED.value
                 await session.commit()
                 raise
-            titles = {r.url: r.title for r in results}
-            for rank, idea in enumerate(output.topics):
+            for rank, idea in enumerate(result.topics):
                 session.add(
                     Topic(
                         project_id=project_id,
@@ -68,9 +73,8 @@ async def prepare(
                         angle=idea.angle,
                         rationale=idea.rationale,
                         sources=[
-                            {"title": titles[url], "url": url}
+                            {"title": result.results[url].title, "url": url}
                             for url in idea.source_urls
-                            if url in titles  # RES-2: only URLs from this run's results
                         ],
                         rank=rank,
                         is_custom=False,

@@ -126,6 +126,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/hooks/select": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Select Hook
+         * @description SCR-2: select a hook, optionally rewriting its text. Scene 0 must open with the chosen
+         *     hook (SCR-3), so a change adds a script version with a new opening (ADR 0002).
+         */
+        post: operations["selectHook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/render": {
         parameters: {
             query?: never;
@@ -311,6 +332,19 @@ export interface components {
             style: string;
             /** Text */
             text: string;
+        };
+        /**
+         * HookSelect
+         * @description Select a hook; with `custom_text`, also rewrite its text (SCR-2, ADR 0002).
+         */
+        HookSelect: {
+            /** Custom Text */
+            custom_text?: string | null;
+            /**
+             * Hook Id
+             * Format: uuid
+             */
+            hook_id: string;
         };
         /** Progress */
         Progress: {
@@ -839,6 +873,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HookOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    selectHook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HookSelect"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOut"];
                 };
             };
             /** @description Validation Error */

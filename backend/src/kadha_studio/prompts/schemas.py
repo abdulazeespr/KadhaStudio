@@ -9,6 +9,18 @@ from typing import Literal
 from pydantic import BaseModel
 
 
+class ResearchPlan(BaseModel):
+    """Planner output (PRD 10.2 step 1): up to 3 search queries."""
+
+    queries: list[str]
+
+
+class ResearchGaps(BaseModel):
+    """Optional second round (PRD 10.2 step 2): up to 3 queries that fill gaps; may be empty."""
+
+    queries: list[str]
+
+
 class TopicIdea(BaseModel):
     title: str
     angle: str

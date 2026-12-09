@@ -1,6 +1,7 @@
 """Shared contracts for LLM, search, TTS and stock ports (W1-AC5).
 
-Week 3 and 5 add the real adapters as further subclasses marked `@pytest.mark.live`.
+Real adapters are further subclasses marked `@pytest.mark.live`
+(week 3: Gemini, Tavily; week 5: ElevenLabs, Pexels).
 """
 
 import io
@@ -10,6 +11,9 @@ import pytest
 from pydantic import BaseModel
 
 from kadha_studio.adapters.fakes import FakeLlm, FakeSearch, FakeStock, FakeTts
+from kadha_studio.adapters.gemini_llm import GeminiLlm
+from kadha_studio.adapters.tavily_search import TavilySearch
+from kadha_studio.config.settings import Settings
 from kadha_studio.core.errors import ErrorCode, KadhaError
 from kadha_studio.core.ports import (
     LlmProvider,
@@ -18,6 +22,7 @@ from kadha_studio.core.ports import (
     TtsProvider,
 )
 from kadha_studio.prompts.schemas import HookSet, ResearchOutput, ScriptOutput
+from tests.conftest import BACKEND
 
 
 class LlmContract:
@@ -155,3 +160,32 @@ class TestFakeStock(StockContract):
 
     async def test_at_most_six_candidates(self) -> None:
         assert len(await FakeStock().search("octopus", kind="image", max_results=10)) == 6
+
+
+# --- Real adapters (week 3). Run with `uv run pytest --live`; keys come from backend/.env. ----
+
+
+def _live_settings() -> Settings:
+    return Settings(_env_file=BACKEND / ".env")  # type: ignore[call-arg]
+
+
+@pytest.mark.live
+class TestGeminiLlm(LlmContract):
+    @pytest.fixture
+    def llm(self) -> LlmProvider:
+        settings = _live_settings()
+        if settings.gemini_api_key is None:
+            pytest.skip("GEMINI_API_KEY is not set in backend/.env")
+        return GeminiLlm(
+            api_key=settings.gemini_api_key.get_secret_value(), model=settings.gemini_model
+        )
+
+
+@pytest.mark.live
+class TestTavilySearch(SearchContract):
+    @pytest.fixture
+    def search(self) -> SearchProvider:
+        settings = _live_settings()
+        if settings.tavily_api_key is None:
+            pytest.skip("TAVILY_API_KEY is not set in backend/.env")
+        return TavilySearch(api_key=settings.tavily_api_key.get_secret_value())

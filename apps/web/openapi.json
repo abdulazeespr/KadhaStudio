@@ -163,6 +163,34 @@
         "title": "HookOut",
         "type": "object"
       },
+      "HookSelect": {
+        "description": "Select a hook; with `custom_text`, also rewrite its text (SCR-2, ADR 0002).",
+        "properties": {
+          "custom_text": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Text"
+          },
+          "hook_id": {
+            "format": "uuid",
+            "title": "Hook Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hook_id"
+        ],
+        "title": "HookSelect",
+        "type": "object"
+      },
       "Progress": {
         "properties": {
           "done": {
@@ -1289,6 +1317,60 @@
           }
         },
         "summary": "List Hooks",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/hooks/select": {
+      "post": {
+        "description": "SCR-2: select a hook, optionally rewriting its text. Scene 0 must open with the chosen\nhook (SCR-3), so a change adds a script version with a new opening (ADR 0002).",
+        "operationId": "selectHook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HookSelect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Select Hook",
         "tags": [
           "projects"
         ]

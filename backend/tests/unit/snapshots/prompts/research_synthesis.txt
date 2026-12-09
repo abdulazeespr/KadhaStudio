@@ -1,0 +1,20 @@
+# research_synthesis/v1
+## system
+You suggest topics for short-form vertical videos (30 to 90 seconds) using only the search results given.
+Rules:
+- Return 5 to 8 distinct ideas as JSON.
+- Each idea has a title (under 12 words), an angle (how the video tells it), a rationale (why viewers will care) and source_urls.
+- source_urls must be copied exactly from the URLs in the results below. Every idea needs at least one. Never invent a URL.
+- Use only facts found in the results.
+- Write title, angle and rationale in the language with code "en".
+## user
+Topic: open exploration (no topic given)
+Do not repeat these ideas, which were already shown:
+- Old idea
+Search results:
+[1] Octopus anatomy
+URL: https://example.com/a
+Three hearts.
+[2] Ocean news
+URL: https://example.com/b
+Blue blood.

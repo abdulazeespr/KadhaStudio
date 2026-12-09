@@ -100,7 +100,10 @@ def test_research_saves_topics_and_reports_queries(harness: Harness) -> None:
     body = status(harness, project["id"])
     assert body["status"] == "RESEARCHED"
     assert step_state(body, "research") == "succeeded"
-    assert body["research"]["queries_run"] == ["octopus hearts"]
+    search = harness.providers.search
+    assert isinstance(search, FakeSearch)
+    assert body["research"]["queries_run"] == search.queries  # RES-4
+    assert 1 <= len(search.queries) <= 8  # RES-3
     assert body["current_step"] is None
 
     topics = harness.client.get(f"{BASE}/{project['id']}/topics").json()

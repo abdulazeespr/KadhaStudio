@@ -3,8 +3,11 @@ from pydantic import ValidationError
 
 from kadha_studio.adapters.factory import build_providers, build_storage
 from kadha_studio.adapters.fakes import FakeLlm, FakeStorage
+from kadha_studio.adapters.gemini_llm import GeminiLlm
 from kadha_studio.adapters.s3_storage import S3Storage
+from kadha_studio.adapters.tavily_search import TavilySearch
 from kadha_studio.config.settings import ProviderMode, Settings
+from kadha_studio.core.errors import ErrorCode, KadhaError
 
 
 def test_defaults_match_prd_section_15() -> None:
@@ -51,6 +54,23 @@ def test_fake_mode_wires_fakes() -> None:
     assert isinstance(providers.llm, FakeLlm)
 
 
-def test_real_mode_not_available_yet() -> None:
-    with pytest.raises(NotImplementedError):
+def test_real_mode_needs_gemini_and_tavily_keys() -> None:
+    with pytest.raises(ValueError, match="GEMINI_API_KEY, TAVILY_API_KEY"):
         build_providers(Settings(_env_file=None, provider_mode=ProviderMode.REAL))
+
+
+async def test_real_mode_wires_gemini_and_tavily_and_holds_week_5_steps() -> None:
+    providers = build_providers(
+        Settings(
+            _env_file=None,
+            provider_mode=ProviderMode.REAL,
+            gemini_api_key="g-test",
+            tavily_api_key="t-test",
+        )
+    )
+    assert isinstance(providers.llm, GeminiLlm)
+    assert isinstance(providers.search, TavilySearch)
+    with pytest.raises(KadhaError) as caught:
+        await providers.tts.synthesize(text="hi", language="en", voice_id="v")
+    assert caught.value.code is ErrorCode.INVALID_STATE
+    assert not caught.value.retryable

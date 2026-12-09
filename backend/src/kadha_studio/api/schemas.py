@@ -4,9 +4,10 @@ from datetime import datetime
 from typing import Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from kadha_studio.core.domain import ProjectStatus, StepName, StepState
+from kadha_studio.prompts.rules import MAX_HOOK_WORDS
 
 
 class ProjectCreate(BaseModel):
@@ -121,6 +122,25 @@ class HookOut(BaseModel):
     text: str
     style: str
     score: float | None
+
+
+class HookSelect(BaseModel):
+    """Select a hook; with `custom_text`, also rewrite its text (SCR-2, ADR 0002)."""
+
+    hook_id: UUID
+    custom_text: str | None = Field(default=None, min_length=1, max_length=300)
+
+    @field_validator("custom_text")
+    @classmethod
+    def _at_most_20_words(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = " ".join(value.split())
+        if not text:
+            raise ValueError("custom_text is empty")
+        if len(text.split()) > MAX_HOOK_WORDS:
+            raise ValueError(f"A hook has at most {MAX_HOOK_WORDS} words")
+        return text
 
 
 class SceneOut(BaseModel):

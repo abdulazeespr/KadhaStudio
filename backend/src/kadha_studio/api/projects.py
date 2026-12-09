@@ -1,5 +1,6 @@
 """Project routes (PRD section 11). Long steps return 202 and run through Inngest."""
 
+from dataclasses import replace
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -14,6 +15,8 @@ from kadha_studio.core.domain import FIXED_USER_ID, ProjectStatus, StepName, Ste
 from kadha_studio.core.errors import ErrorCode, KadhaError
 from kadha_studio.core.events import STEP_EVENTS
 from kadha_studio.core.progress import current_step, step_states
+from kadha_studio.core.state_machine import script_edited
+from kadha_studio.core.text import estimate_seconds, replace_opening
 from kadha_studio.db.models import (
     Asset,
     Hook,
@@ -25,7 +28,15 @@ from kadha_studio.db.models import (
     StepExecution,
     Topic,
 )
-from kadha_studio.db.projects import get_project, latest_script, require_script, scenes_of
+from kadha_studio.db.projects import (
+    apply_state,
+    get_project,
+    latest_script,
+    require_script,
+    scenes_of,
+    state_of,
+)
+from kadha_studio.db.scripts import SceneValues, add_script_version
 from kadha_studio.db.step_runner import check_can_run
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -241,6 +252,52 @@ async def list_hooks(project_id: UUID, container: Deps) -> list[Hook]:
             select(Hook).where(Hook.project_id == project_id).order_by(Hook.created_at, Hook.id)
         )
         return list(rows)
+
+
+@router.post(
+    "/{project_id}/hooks/select", response_model=schemas.ProjectOut, operation_id="selectHook"
+)
+async def select_hook(project_id: UUID, body: schemas.HookSelect, container: Deps) -> Project:
+    """SCR-2: select a hook, optionally rewriting its text. Scene 0 must open with the chosen
+    hook (SCR-3), so a change adds a script version with a new opening (ADR 0002)."""
+    async with container.sessions() as session:
+        project = await get_project(session, project_id, lock=True)
+        if ProjectStatus(project.status) is ProjectStatus.FAILED:
+            raise KadhaError(ErrorCode.INVALID_STATE, "Retry the failed step before editing")
+        hook = await session.get(Hook, body.hook_id)
+        if hook is None or hook.project_id != project_id:
+            raise KadhaError(ErrorCode.NOT_FOUND, f"Hook {body.hook_id} not found")
+        script, scenes = await require_script(session, project_id)
+
+        previous = (
+            await session.get(Hook, project.selected_hook_id) if project.selected_hook_id else None
+        )
+        old_text = previous.text if previous else None
+        if body.custom_text is not None:
+            hook.text = body.custom_text
+        project.selected_hook_id = hook.id
+
+        opening = replace_opening(scenes[0].narration, old_text, hook.text)
+        if opening != scenes[0].narration:
+            values = [SceneValues.of(scene) for scene in scenes]
+            delta = estimate_seconds(opening) - estimate_seconds(scenes[0].narration)
+            values[0] = replace(
+                values[0],
+                narration=opening,
+                est_duration_s=max(1.0, round(values[0].est_duration_s + delta, 1)),
+            )
+            await add_script_version(
+                session,
+                project_id,
+                title=script.title,
+                language=script.language,
+                call_to_action=script.call_to_action,
+                scenes=values,
+            )
+            apply_state(project, script_edited(state_of(project)))
+        await session.commit()
+        await session.refresh(project)
+        return project
 
 
 @router.get("/{project_id}/script", response_model=schemas.ScriptOut, operation_id="getScript")

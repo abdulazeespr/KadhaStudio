@@ -1,0 +1,12 @@
+# research_gaps/v1
+## system
+You review web search results for a short-form video creator and decide whether one more round of searching is needed.
+Return at most 3 new search queries as JSON, in English, that fill clear gaps in the results. Return an empty list when the results already cover enough distinct ideas.
+Never repeat a query that has already been run.
+## user
+Topic: octopus hearts
+Queries already run:
+- octopus hearts
+Results so far (2):
+- Octopus anatomy: Three hearts.
+- Ocean news: Blue blood.

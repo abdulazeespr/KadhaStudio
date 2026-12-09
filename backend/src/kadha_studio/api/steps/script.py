@@ -1,5 +1,10 @@
-"""Script step, walking-skeleton version (spec W2 3.3). Weeks 3-4 add SCR-* validation."""
+"""Script step (PRD 9.2, SCR-1, SCR-3, SCR-4): hooks, then a script that opens with the top hook.
 
+The user can pick or edit another hook afterwards (SCR-2, ADR 0002); that writes a new script
+version whose scene 0 opens with the chosen hook.
+"""
+
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -7,16 +12,22 @@ from uuid import UUID
 from kadha_studio.api.container import Container
 from kadha_studio.core.errors import ErrorCode, KadhaError
 from kadha_studio.core.idempotency import OutputRef
-from kadha_studio.db.models import Hook, Scene, Script, Topic
-from kadha_studio.db.projects import get_project, latest_script
+from kadha_studio.core.text import ensure_opening, estimate_seconds
+from kadha_studio.db.models import Hook, Topic
+from kadha_studio.db.projects import get_project
+from kadha_studio.db.scripts import SceneValues, add_script_version
 from kadha_studio.db.step_runner import StepHandler
-from kadha_studio.prompts.schemas import HookSet, ScriptOutput
-
-HOOKS_SYSTEM = "Write 5 to 10 hooks of at most 20 words for a short vertical video."
-SCRIPT_SYSTEM = (
-    "Write a short vertical video script of 5 to 10 scenes. Each scene has narration, a visual "
-    "description, optional on-screen text, 2 to 4 English search keywords and a duration."
+from kadha_studio.prompts.generation import generate_checked
+from kadha_studio.prompts.render import VERSIONS, render
+from kadha_studio.prompts.rules import (
+    DURATION_TOLERANCE,
+    check_hooks,
+    check_script,
+    duration_bounds,
 )
+from kadha_studio.prompts.schemas import HookSet, SceneDraft, ScriptOutput
+
+PROMPTS = ("hooks", "script")
 
 
 async def _topic(container: Container, project_id: UUID) -> tuple[dict[str, str], str, int]:
@@ -28,9 +39,9 @@ async def _topic(container: Container, project_id: UUID) -> tuple[dict[str, str]
             else None
         )
         if chosen is not None:
-            topic = {"title": chosen.title, "angle": chosen.angle}
+            topic = {"title": chosen.title, "angle": chosen.angle, "rationale": chosen.rationale}
         elif project.topic_input:
-            topic = {"title": project.topic_input, "angle": ""}
+            topic = {"title": project.topic_input, "angle": "", "rationale": ""}
         else:
             raise KadhaError(
                 ErrorCode.INVALID_STATE, "Select a topic or set topic_input before scripting"
@@ -38,20 +49,75 @@ async def _topic(container: Container, project_id: UUID) -> tuple[dict[str, str]
         return topic, project.language, project.target_seconds
 
 
+def _opening_scene(scene: SceneDraft, hook: str) -> SceneValues:
+    """Scene 0 must begin with the hook (SCR-3). If the model left it out, prepend it."""
+    narration = ensure_opening(scene.narration, hook)
+    duration = scene.est_duration_s
+    if narration != scene.narration:
+        duration = round(duration + estimate_seconds(hook), 1)
+    return _values(scene, narration=narration, est_duration_s=duration)
+
+
+def _values(scene: SceneDraft, **changes: Any) -> SceneValues:
+    base = SceneValues(
+        narration=scene.narration.strip(),
+        visual_description=scene.visual_description.strip(),
+        on_screen_text=(scene.on_screen_text or "").strip() or None,
+        search_keywords=[k.strip() for k in scene.search_keywords if k.strip()],
+        est_duration_s=scene.est_duration_s,
+    )
+    return replace(base, **changes)
+
+
 async def prepare(
     container: Container, project_id: UUID, data: dict[str, Any]
 ) -> tuple[Any, StepHandler]:
     topic, language, target_seconds = await _topic(container, project_id)
-    inputs = {"topic": topic, "language": language, "target_seconds": target_seconds}
-    user = (
-        f"Topic: {topic['title']}\nAngle: {topic['angle']}\nLanguage: {language}\n"
-        f"Target length: {target_seconds} seconds"
-    )
+    inputs = {
+        "topic": topic,
+        "language": language,
+        "target_seconds": target_seconds,
+        "prompts": {name: VERSIONS[name] for name in PROMPTS},
+    }
 
     async def handler() -> OutputRef:
         llm = container.providers.llm
-        hooks = await llm.generate(system=HOOKS_SYSTEM, user=user, schema=HookSet)
-        draft = await llm.generate(system=SCRIPT_SYSTEM, user=user, schema=ScriptOutput)
+        hooks = await generate_checked(
+            llm,
+            render(
+                "hooks",
+                language=language,
+                target_seconds=target_seconds,
+                title=topic["title"],
+                angle=topic["angle"],
+                rationale=topic["rationale"],
+            ),
+            HookSet,
+            check_hooks,
+            temperature=0.9,
+        )
+        top_hook = hooks.hooks[0].text.strip()
+        low, high = duration_bounds(target_seconds)
+        draft = await generate_checked(
+            llm,
+            render(
+                "script",
+                language=language,
+                target_seconds=target_seconds,
+                tolerance_s=round(target_seconds * DURATION_TOLERANCE),
+                min_total_s=low,
+                max_total_s=high,
+                hook=top_hook,
+                title=topic["title"],
+                angle=topic["angle"],
+                rationale=topic["rationale"],
+            ),
+            ScriptOutput,
+            lambda out: check_script(out, target_seconds),
+        )
+        scenes = [_opening_scene(draft.scenes[0], top_hook)]
+        scenes += [_values(s) for s in draft.scenes[1:]]
+
         async with container.sessions() as session:
             project = await get_project(session, project_id, lock=True)
             # Distinct timestamps keep hooks listed in generation order (one transaction would
@@ -60,39 +126,22 @@ async def prepare(
             hook_rows = [
                 Hook(
                     project_id=project_id,
-                    text=h.text,
+                    text=h.text.strip(),
                     style=h.style,
                     created_at=created + timedelta(microseconds=i),
                 )
                 for i, h in enumerate(hooks.hooks)
             ]
             session.add_all(hook_rows)
-            previous = await latest_script(session, project_id)
-            script = Script(
-                project_id=project_id,
-                version=(previous.version + 1) if previous else 1,
-                title=draft.title,
+            script = await add_script_version(
+                session,
+                project_id,
+                title=draft.title.strip(),
                 language=language,
-                call_to_action=draft.call_to_action,
-                est_total_seconds=sum(s.est_duration_s for s in draft.scenes),
+                call_to_action=(draft.call_to_action or "").strip() or None,
+                scenes=scenes,
             )
-            session.add(script)
-            await session.flush()
-            session.add_all(
-                Scene(
-                    script_id=script.id,
-                    position=position,
-                    narration=scene.narration,
-                    visual_description=scene.visual_description,
-                    on_screen_text=scene.on_screen_text,
-                    search_keywords=scene.search_keywords,
-                    est_duration_s=scene.est_duration_s,
-                    locked=False,
-                )
-                for position, scene in enumerate(draft.scenes)
-            )
-            if project.selected_hook_id is None and hook_rows:
-                project.selected_hook_id = hook_rows[0].id
+            project.selected_hook_id = hook_rows[0].id  # the hook scene 0 opens with
             await session.commit()
             return {"script_id": str(script.id), "version": script.version}
 

@@ -146,9 +146,9 @@ Pin the latest stable versions at project start and record them in `pyproject.to
 | Database | Postgres, SQLAlchemy 2.0 (async), Alembic | Prisma ORM is built for TypeScript, so it is not used. |
 | Jobs | Inngest with its Python SDK | `VERIFY` FastAPI support for the version you install. |
 | Storage | Cloudflare R2 (S3-compatible); MinIO locally | Via `boto3` or `aioboto3`. |
-| LLM | Google Gemini, default model `gemini-4-hydrogen` | Free tier. `VERIFY` model ID and API style (Interactions or `generateContent`). Model is an env setting. |
+| LLM | Google Gemini, default model `gemini-4-hydrogen` | Free tier. `google-genai` SDK, `generateContent` with a JSON response schema (ADR 0002). `VERIFY` model ID. Model is an env setting. |
 | Voice | ElevenLabs, default model `eleven_v4`, fallback `eleven_multilingual_v2` | `VERIFY` availability on your plan and the timestamps option. |
-| Research search | Tavily | Free plan has 1,000 credits a month. |
+| Research search | Tavily (`tavily-python` SDK) | Free plan has 1,000 credits a month. |
 | Stock media | Pexels API | Free. Attribution rules apply. |
 | Rendering | FFmpeg, ASS subtitles | No Remotion in the PoC (its license is not fully open source for teams of 4 or more). |
 | Tooling | uv, Ruff, mypy, pytest, structlog, import-linter, Testcontainers | |
@@ -375,7 +375,7 @@ Base path `/api/v1`. JSON in and out. Errors use `{"error": {"code": "<ERROR_COD
 | `POST /projects/{id}/topics/select` | Body: `topic_id` or `custom_topic` | 200 |
 | `POST /projects/{id}/script` | Generate hooks, script, and scenes | 202 |
 | `GET /projects/{id}/hooks` | List hooks | 200 |
-| `POST /projects/{id}/hooks/select` | Body: `hook_id` or `custom_text` | 200 |
+| `POST /projects/{id}/hooks/select` | Body: `hook_id`, optional `custom_text` (edits that hook). Scene 0 then opens with it in a new script version (ADR 0002) | 200 |
 | `GET /projects/{id}/script` | Latest script version with scenes | 200 |
 | `PATCH /projects/{id}/scenes/{scene_id}` | Edit narration, visual_description, on_screen_text, locked | 200 (new version) |
 | `POST /projects/{id}/scenes/{scene_id}/regenerate` | Regenerate one scene | 202 |
