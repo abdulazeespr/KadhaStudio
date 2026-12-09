@@ -50,6 +50,7 @@ async def test_sends_system_schema_and_parses_json() -> None:
     assert config["responseMimeType"] == "application/json"
     assert config["temperature"] == 0.3
     assert "hooks" in config["responseJsonSchema"]["properties"]
+    assert config["thinkingConfig"] == {"thinking_level": "LOW"}  # default: fast JSON tasks
 
 
 async def test_invalid_json_is_invalid_model_output() -> None:

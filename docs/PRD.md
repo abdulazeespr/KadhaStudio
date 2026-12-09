@@ -582,6 +582,7 @@ All settings load through `pydantic-settings` into one typed object. `.env.examp
 | `S3_REGION` | `auto` | R2 uses `auto` |
 | `GEMINI_API_KEY` | none | Google AI key |
 | `GEMINI_MODEL` | `gemini-4-hydrogen` | LLM model |
+| `GEMINI_THINKING_LEVEL` | `low` | Gemini thinking level: `minimal`, `low`, `medium` or `high` (ADR 0002) |
 | `TAVILY_API_KEY` | none | Search key |
 | `ELEVENLABS_API_KEY` | none | Voice key |
 | `ELEVENLABS_MODEL` | `eleven_v4` | Primary TTS model |

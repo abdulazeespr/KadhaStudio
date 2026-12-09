@@ -17,6 +17,10 @@ The owner approved both. Only `adapters/` imports them; import-linter forbids `g
 - `tavily-python` ships no type hints; mypy ignores its imports.
 - Both adapters accept an injected `httpx.AsyncClient`, so unit tests use `httpx.MockTransport` and never touch the network.
 
+### 1a. Gemini thinking level `low` (added after the first live run)
+
+The first live run failed at research synthesis. With the model's default thinking, the call on an 18,000-character prompt (about 23 search snippets) ran for 81 s, then returned 504 `DEADLINE_EXCEEDED`; under load it also returned 503 'high demand'. With `thinking_level=LOW`, the same call took 8.5 s and returned 6 valid topics. Every LLM call here fills a fixed JSON schema, so heavy reasoning adds delay, not quality. New setting `GEMINI_THINKING_LEVEL` (`minimal`, `low`, `medium` or `high`), default `low`, added to PRD 15, `.env.example` and Compose.
+
 ### 2. Hook selection writes a new script version (SCR-2 with SCR-3)
 
 `POST /projects/{id}/script` still makes hooks and the script in one step (PRD 11). The step picks the first, strongest hook, and scene 0 opens with it. If the model leaves the hook out, the code prepends it instead of spending a retry.
@@ -41,4 +45,5 @@ Real mode needs `GEMINI_API_KEY` and `TAVILY_API_KEY` and fails at start-up with
 
 - The PRD 11 row for `hooks/select` is updated.
 - Prompts are versioned files `prompts/<name>/v1.md`. Their version numbers are part of each step's idempotency inputs, so a new prompt version re-runs the step.
-- Not yet verified: the free-tier limits of `gemini-4-hydrogen` and whether that model ID exists. No API keys were available in week 3. Run `uv run pytest --live` once keys are in `backend/.env`.
+- Verified with live keys: `gemini-4-hydrogen` exists and its `generateContent` returns valid JSON for every schema; Tavily basic search works. Free tier: 20 `generateContent` requests per day for this model (found by hitting the limit), so about 2-4 videos a day.
+- Each Inngest retry of research repeats the searches, spending Tavily credits again. Caching search results per run is a week 7 item (OPS-1 to OPS-3).

@@ -62,7 +62,11 @@ def build_providers(settings: Settings) -> Providers:
             f"PROVIDER_MODE=real needs {', '.join(missing)}. Set it, or use PROVIDER_MODE=fake."
         )
     return Providers(
-        llm=GeminiLlm(api_key=gemini_key, model=settings.gemini_model),
+        llm=GeminiLlm(
+            api_key=gemini_key,
+            model=settings.gemini_model,
+            thinking_level=settings.gemini_thinking_level,
+        ),
         search=TavilySearch(api_key=tavily_key),
         tts=NotReadyTts(),  # ElevenLabs: week 5
         stock=NotReadyStock(),  # Pexels: week 5

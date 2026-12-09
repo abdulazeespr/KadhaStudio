@@ -162,11 +162,12 @@ class TestFakeStock(StockContract):
         assert len(await FakeStock().search("octopus", kind="image", max_results=10)) == 6
 
 
-# --- Real adapters (week 3). Run with `uv run pytest --live`; keys come from backend/.env. ----
+# --- Real adapters (week 3). Run with `uv run pytest --live`; keys come from .env. -----------
 
 
 def _live_settings() -> Settings:
-    return Settings(_env_file=BACKEND / ".env")  # type: ignore[call-arg]
+    # The repo-root .env (used by Compose), then backend/.env; later files win.
+    return Settings(_env_file=(BACKEND.parent / ".env", BACKEND / ".env"))  # type: ignore[call-arg]
 
 
 @pytest.mark.live
@@ -175,7 +176,7 @@ class TestGeminiLlm(LlmContract):
     def llm(self) -> LlmProvider:
         settings = _live_settings()
         if settings.gemini_api_key is None:
-            pytest.skip("GEMINI_API_KEY is not set in backend/.env")
+            pytest.skip("GEMINI_API_KEY is not set in .env")
         return GeminiLlm(
             api_key=settings.gemini_api_key.get_secret_value(), model=settings.gemini_model
         )
@@ -187,5 +188,5 @@ class TestTavilySearch(SearchContract):
     def search(self) -> SearchProvider:
         settings = _live_settings()
         if settings.tavily_api_key is None:
-            pytest.skip("TAVILY_API_KEY is not set in backend/.env")
+            pytest.skip("TAVILY_API_KEY is not set in .env")
         return TavilySearch(api_key=settings.tavily_api_key.get_secret_value())

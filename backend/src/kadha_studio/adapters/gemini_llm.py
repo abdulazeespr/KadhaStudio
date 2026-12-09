@@ -4,7 +4,7 @@ Asks for JSON that matches the Pydantic schema, then validates it. Retries belon
 (PRD 9.4), so the SDK makes one attempt per call.
 """
 
-from typing import TypeVar
+from typing import Literal, TypeVar
 
 import httpx
 from google import genai
@@ -17,6 +17,8 @@ from kadha_studio.core.errors import ErrorCode, KadhaError
 T = TypeVar("T", bound=BaseModel)
 
 TIMEOUT_MS = 90_000
+
+ThinkingLevel = Literal["minimal", "low", "medium", "high"]
 
 
 def _map_api_error(exc: genai_errors.APIError) -> KadhaError:
@@ -40,9 +42,17 @@ class GeminiLlm:
         *,
         api_key: str,
         model: str,
+        thinking_level: ThinkingLevel | None = "low",
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         self._model = model
+        # Structured JSON tasks need little reasoning; high thinking timed out on research
+        # synthesis (ADR 0002). None leaves the model default.
+        self._thinking = (
+            types.ThinkingConfig(thinking_level=types.ThinkingLevel(thinking_level.upper()))
+            if thinking_level
+            else None
+        )
         self._client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
@@ -60,6 +70,7 @@ class GeminiLlm:
             temperature=temperature,
             response_mime_type="application/json",
             response_json_schema=schema.model_json_schema(),
+            thinking_config=self._thinking,
         )
         try:
             response = await self._client.aio.models.generate_content(
