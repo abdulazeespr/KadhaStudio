@@ -1,6 +1,8 @@
 # Kadha Studio: Product Requirements Document
 
-**Version:** 1.1 | **Status:** Approved for build | **License:** MIT (open source; the Remotion renderer has its own license, see section 20) | **Last updated:** 2026-12-09
+**Version:** 2.0 | **Status:** Approved for build | **License:** MIT (open source; the Remotion renderer has its own license, see section 20) | **Last updated:** 2026-12-09
+
+> **Change in 2.0 (ADR 0005):** Adds **Story mode**. A Story is a series of 1-3 episodes of 30-90 seconds each. The owner gives plain-text context, a research agent builds a sourced brief, and the AI proposes characters (look, reference image, voice) and an episode plan. Each episode has dialogue tagged by speaker, AI-generated scene images kept consistent with the character references, multi-voice voiceover and speaker-colored captions. Each episode continues from a "story so far" memory. Single videos (the v1.1 flow) stay unchanged. Story mode is English only for now.
 
 > **Change in 1.1 (ADR 0004):** Rendering moves from FFmpeg only to **Remotion** (React video compositions) for scenes, motion and animated captions, with FFmpeg kept for concat, audio mux and the final encode. The FFmpeg-only renderer stays as a license-free fallback (`RENDERER=ffmpeg`).
 **Owner:** Solo full-stack developer (part-time, evenings and weekends)
@@ -16,7 +18,7 @@ This PRD is written to drive spec-based development with an AI coding agent.
 1. Save it as `docs/PRD.md` and point the agent at it from `AGENTS.md` or `CLAUDE.md` (see Appendix A).
 2. Requirements have stable IDs (for example `RES-2`). Ask the agent to implement requirements by ID, in the order of section 18.
 3. Words **MUST**, **SHOULD**, and **MAY** follow RFC 2119. Every MUST has an acceptance criterion (AC) or is covered by a test in section 17.
-4. Build only what section 4 marks "In the PoC". Do not build "Out of scope" items.
+4. Build only what section 4 marks "In the PoC" or "In Story mode", in the week order of section 18. Do not build "Out of scope" items.
 5. `VERIFY` marks a third-party fact that was found in docs or articles in November 2026. Check the provider's current docs before coding against it.
 6. If code and this document disagree, stop and ask the owner, then update this document.
 
@@ -26,7 +28,12 @@ This PRD is written to drive spec-based development with an AI coding agent.
 
 Kadha Studio is a web app that takes a short-form video creator from "what should I make?" to a finished 9:16 video in one place.
 
-Flow: **topic (typed or researched) → hooks → script and storyboard → AI voiceover → stock footage → captions → rendered MP4 → download.** Publishing to YouTube and Instagram comes after the proof of concept.
+It has two project types:
+
+- **Single** (one video): **topic (typed or researched) → hooks → script and storyboard → AI voiceover → stock footage → captions → rendered MP4 → download.**
+- **Story** (a series of 1-3 episodes, ADR 0005): **context → research brief → characters (look and voice) → episode plan → for each episode: hook → script with dialogue → AI scene images → multi-voice voiceover → captions → rendered MP4 → finalize → next episode.**
+
+Publishing to YouTube and Instagram comes later (section 19).
 
 **Why it exists:** Idea, hook, structure, voiceover, captions, and rough edit take hours by hand. The target is minutes.
 
@@ -43,6 +50,7 @@ Flow: **topic (typed or researched) → hooks → script and storyboard → AI v
 - **G3:** Keep every external provider swappable so models and vendors can change based on measured results.
 - **G4:** Run entirely on free tiers during the proof of concept (PoC), with the whole stack starting from one command.
 - **G5:** Be a clean, tested, open-source codebase that demonstrates sound engineering.
+- **G6:** Turn the owner's context into a short story series of 1-3 connected episodes, with consistent characters, distinct voices and continuity from one episode to the next (Story mode, v0.3).
 
 ### 2.2 Non-goals (version 1)
 
@@ -68,6 +76,8 @@ Flow: **topic (typed or researched) → hooks → script and storyboard → AI v
 
 **Primary persona: the solo short-form creator.** Makes 60-90 second videos for YouTube Shorts and Instagram Reels. Niche is open: any topic works. Pain: runs out of ideas, weak openings, hours spent on voiceover, captions, and editing.
 
+**Secondary persona: the short-form storyteller.** Tells stories (history, legends, fiction) as short episodic series. Pain: keeping characters looking and sounding the same across episodes, and keeping the plot consistent.
+
 **First user:** the owner, who uses every feature for their own content.
 
 **Language:** English first. Multilingual output is planned after the PoC, with Malayalam as the first non-English target (`VERIFY` provider support, see section 20).
@@ -90,9 +100,23 @@ Flow: **topic (typed or researched) → hooks → script and storyboard → AI v
 | Export | `EXP-*` |
 | Operations | `OPS-*` |
 
+### 4.1a In Story mode (v0.3, after the PoC, ADR 0005)
+
+| Area | Included requirements |
+|---|---|
+| Story setup and research brief | `STY-*` |
+| Characters | `CHR-*` |
+| Episodes and continuity | `EPI-*`, `UI-6` |
+| AI scene images | `IMG-*` |
+| Multi-voice and speaker captions | `VOX-7`, `VOX-8`, `CAP-5` |
+
+`VOX-7` and `CAP-5` are built early, in weeks 5 and 6 (section 18), so the data model does not change twice.
+
 ### 4.2 Out of scope for the PoC (do not build)
 
 YouTube and Instagram publishing, scheduling, own-footage upload, Whisper transcription, color grading, silence removal, background music, timeline editor, multi-user auth, billing, topic backlog, competitor watch, voice cloning, multilingual output.
+
+**Out of scope for Story mode (do not build):** non-English stories; links, files or PDFs as context (plain text only); more than 3 episodes per story; AI video generation; lip-sync or talking heads; editing a finalized episode after the next episode has started; AI images for Single projects.
 
 ---
 
@@ -112,7 +136,7 @@ API (FastAPI) ---- sends events ----> Inngest ---- runs light steps ----> API (I
                                          +---- runs render step ------> Worker (Python + Remotion + FFmpeg)
 
 API and Worker both read and write:  Postgres  and  Object storage (Cloudflare R2; MinIO locally)
-API calls external providers:        Gemini, Tavily, ElevenLabs, Pexels
+API calls external providers:        Gemini (text and images), Tavily, ElevenLabs, Pexels
 ```
 
 ### 5.2 Responsibilities
@@ -151,7 +175,8 @@ Pin the latest stable versions at project start and record them in `pyproject.to
 | LLM | Google Gemini, default model `gemini-4-hydrogen` | Free tier. `google-genai` SDK, `generateContent` with a JSON response schema (ADR 0002). `VERIFY` model ID. Model is an env setting. |
 | Voice | ElevenLabs, default model `eleven_v4`, fallback `eleven_multilingual_v2` | `VERIFY` availability on your plan and the timestamps option. |
 | Research search | Tavily (`tavily-python` SDK) | Free plan has 1,000 credits a month. |
-| Stock media | Pexels API | Free. Attribution rules apply. |
+| Stock media | Pexels API | Free. Attribution rules apply. Single projects only. |
+| Scene images | Gemini image generation with reference images, model in `GEMINI_IMAGE_MODEL` | Story episodes (ADR 0005). Same `google-genai` SDK. `VERIFY` the model name, reference-image support and free-tier quota. |
 | Rendering | Remotion (React + TypeScript) for scene segments and animated captions; FFmpeg for concat, audio mux and final encode | ADR 0004. Remotion is not MIT: free for individuals and companies of up to 3 people, a paid company license above that (`VERIFY`, section 20). `RENDERER=ffmpeg` keeps a license-free fallback. Pin the Remotion version exactly; all `remotion` and `@remotion/*` packages must share one version. |
 | Tooling | uv, Ruff, mypy, pytest, structlog, import-linter, Testcontainers | |
 | Local runtime | Docker Compose | Postgres, MinIO, Inngest dev server, web, api, worker. |
@@ -170,7 +195,7 @@ kadha-studio/
     pyproject.toml      Dependencies and tool config (ruff, mypy, pytest, import-linter)
     src/kadha_studio/
       core/             Domain models, use cases, ports (Protocols); no vendor imports
-      adapters/         Gemini, Tavily, ElevenLabs, Pexels, R2/MinIO, Remotion, FFmpeg, and fakes
+      adapters/         Gemini (text and image), Tavily, ElevenLabs, Pexels, R2/MinIO, Remotion, FFmpeg, and fakes
       db/               SQLAlchemy models, Alembic migrations, repositories
       prompts/          Versioned prompt templates and Pydantic output schemas
       config/           Settings (pydantic-settings)
@@ -195,19 +220,24 @@ All ids are UUIDs. All tables have `created_at` and `updated_at` (UTC). Media is
 | Entity | Fields |
 |---|---|
 | **User** | id, email. PoC has one fixed user (`AUTH-1`). |
-| **Project** | id, user_id, title, language (BCP-47, default `en`), topic_input (nullable, max 500 chars), selected_topic_id (nullable), selected_hook_id (nullable), target_seconds (default 60, range 30-90), status (enum, 9.1), failed_step (nullable), error_code (nullable), error_message (nullable) |
+| **Project** | id, user_id, title, language (BCP-47, default `en`), topic_input (nullable, max 500 chars), selected_topic_id (nullable), selected_hook_id (nullable), target_seconds (default 60, range 30-90), status (enum, 9.1), failed_step (nullable), error_code (nullable), error_message (nullable), story_id (nullable), episode_number (nullable, 1-3). A Project with a `story_id` is a Story **episode**; without one it is a **Single**. |
 | **ResearchRun** | id, project_id, query (nullable), state, queries_run (jsonb list), summary (nullable) |
 | **Topic** | id, research_run_id (nullable for custom topics), project_id, title, angle, rationale, sources (jsonb list of `{title, url}`), rank, is_custom |
 | **Hook** | id, project_id, text (max 20 words), style (`question`, `bold_claim`, `pattern_interrupt`, `story`, `stat`), score (nullable) |
 | **Script** | id, project_id, version (int, increments), title, language, call_to_action (nullable), est_total_seconds |
-| **Scene** | id, script_id, position (int from 0), narration, visual_description, on_screen_text (nullable), search_keywords (list of 2-4 English strings), est_duration_s, locked (bool) |
-| **Asset** | id, scene_id, provider (`pexels`), provider_asset_id, kind (`video` or `image`), source_url, storage_key (nullable until downloaded), width, height, duration_s (nullable), attribution (jsonb `{author, page_url}`), is_selected, rank |
-| **Voiceover** | id, scene_id, provider, model, voice_id, text_hash, storage_key, audio_format, duration_s, word_timings (jsonb list of `{word, start_s, end_s}`), timings_estimated (bool), characters_used |
+| **Scene** | id, script_id, position (int from 0), lines (jsonb list of `{speaker, text}`, 1-6 lines; `speaker` is `narrator` or a Character id), visual_description, on_screen_text (nullable), search_keywords (list of 2-4 English strings), character_ids (jsonb list, 0-3, characters shown on screen; episodes only), image_prompt (nullable; episodes only), est_duration_s, locked (bool). A Single scene has exactly one `narrator` line. The API also exposes `narration`, the lines' text joined with spaces (ADR 0005). |
+| **Asset** | id, scene_id, provider (`pexels` or `generated`), provider_asset_id, kind (`video` or `image`), source_url (nullable for generated), storage_key (nullable until downloaded), width, height, duration_s (nullable), attribution (jsonb `{author, page_url}`, nullable for generated), prompt (nullable; generated images only), is_selected, rank |
+| **Voiceover** | id, scene_id, line_index, speaker, provider, model, voice_id, text_hash, storage_key, audio_format, duration_s, word_timings (jsonb list of `{word, start_s, end_s}`), timings_estimated (bool), characters_used. One row per scene line (VOX-7). |
+| **Story** | id, user_id, title, language (`en` only for now), context (plain text, 20-4,000 chars), episode_count (1-3), target_seconds (30-90, per episode), visual_style (max 200 chars, for example "painterly, warm light, Kerala village"), narrator_voice_id, status (enum, 9.5), failed_step (nullable), error_code (nullable), error_message (nullable) |
+| **StoryBrief** | id, story_id, version (int, append-only), logline, setting, tone, key_facts (jsonb list of `{text, source_urls, from_context}`), creative_notes, sources (jsonb list of `{title, url}`), queries_run (jsonb list) |
+| **Character** | id, story_id, position, name, role (`protagonist`, `antagonist`, `supporting`), traits, visual_description, voice_id, caption_color, reference_image_key (nullable), reference_approved (bool) |
+| **EpisodePlan** | id, story_id, number (1-3), title, beat_summary, cliffhanger (nullable; null for the last episode), project_id (nullable until the episode starts) |
+| **StoryMemory** | id, story_id, episode_number, script_version, summary (max 120 words), character_changes (jsonb list of `{character_id, change}`), open_threads (jsonb list of strings) |
 | **RenderJob** | id, project_id, script_version, state, output_key (nullable), thumbnail_key (nullable), duration_s (nullable), progress (`{done, total}`), error_code (nullable), error_message (nullable), started_at, finished_at |
 | **StepExecution** | id, project_id, step, input_hash, state, output_ref (jsonb), attempts, error_code, error_message, started_at, finished_at. Unique on (project_id, step, input_hash). |
 | **UsageRecord** | id, project_id, provider, operation, units (number), unit_type (`calls`, `characters`, `credits`, `seconds`), est_cost_usd (nullable) |
 
-Rule: deleting a Project deletes its rows and its storage keys (`PRJ-3`).
+Rule: deleting a Project deletes its rows and its storage keys (`PRJ-3`). Deleting a Story deletes its episodes, characters, reference images and all their media.
 
 ---
 
@@ -216,11 +246,12 @@ Rule: deleting a Project deletes its rows and its storage keys (`PRJ-3`).
 ### 9.1 Project status
 
 ```text
-DRAFT -> RESEARCHED -> SCRIPTED -> VOICED -> ASSEMBLED -> RENDERED
+DRAFT -> RESEARCHED -> SCRIPTED -> VOICED -> ASSEMBLED -> RENDERED -> FINALIZED (episodes only)
 Any state -> FAILED (records failed_step and error_code); retry resumes from failed_step.
 ```
 
 - A user who supplies their own topic MAY go `DRAFT -> SCRIPTED` without running research.
+- A Story episode starts at `DRAFT` and goes straight to `SCRIPTED`; its research lives on the Story (9.5). `FINALIZED` makes the episode read-only (EPI-6). Reopening moves it back to `RENDERED` (EPI-7).
 - Editing the script after `VOICED` or later invalidates voiceover, assets, and render. The status moves back to `SCRIPTED`. Cached voiceovers and downloaded assets are reused when their inputs are unchanged.
 
 ### 9.2 Steps, owners, and events
@@ -233,7 +264,22 @@ Any state -> FAILED (records failed_step and error_code); retry resumes from fai
 | `assets` | API | `project/assets.requested` | Scene[].search_keywords | Asset[] | Pexels |
 | `render` | Worker | `project/render.requested` | Scene[], Voiceover[], Asset[] | RenderJob, MP4 | Remotion, FFmpeg |
 
-Each step function uses `step.run` blocks, records a `StepExecution`, and updates Project status only on success.
+Story mode steps (ADR 0005):
+
+| Step | Runs in | Inngest event | Reads | Writes | Provider |
+|---|---|---|---|---|---|
+| `story_research` | API | `story/research.requested` | context | StoryBrief | Tavily, Gemini |
+| `cast` | API | `story/cast.requested` | latest StoryBrief | Character[] | Gemini |
+| `character_image` | API | `story/character_image.requested` | Character, visual_style | reference image | Image provider |
+| `episode_plan` | API | `story/plan.requested` | brief, characters, episode_count | EpisodePlan[] | Gemini |
+| `script` (episode) | API | `project/script.requested` | brief, characters, EpisodePlan[N], StoryMemory[1..N-1] | Hook[], Script, Scene[] | Gemini |
+| `images` | API | `project/images.requested` | Scene[], approved reference images, visual_style | Asset[] (generated) | Image provider |
+| `voiceover` (episode) | API | `project/voiceover.requested` | Scene[].lines, character and narrator voices | Voiceover[] per line | ElevenLabs |
+| `memory` | API | `project/finalize.requested` | final Script | StoryMemory | Gemini |
+
+Episodes use `images` in place of `assets`. `render` is the same for both project types.
+
+Each step function uses `step.run` blocks, records a `StepExecution`, and updates Project (or Story) status only on success.
 
 ### 9.3 Idempotency
 
@@ -254,6 +300,20 @@ Each step function uses `step.run` blocks, records a `StepExecution`, and update
 | `VALIDATION_ERROR` | No | Bad API input. HTTP 422. |
 
 Non-retryable failures raise Inngest's `NonRetriableError`.
+
+### 9.5 Story status (ADR 0005)
+
+```text
+DRAFT -> RESEARCHED -> CAST -> PLANNED -> IN_PRODUCTION -> COMPLETE
+Any state -> FAILED (records failed_step and error_code); retry resumes from failed_step.
+```
+
+- `RESEARCHED`: a StoryBrief exists.
+- `CAST`: 1-5 characters exist, and each has a voice and an approved reference image.
+- `PLANNED`: an EpisodePlan exists for every episode.
+- `IN_PRODUCTION`: episode 1 has started.
+- `COMPLETE`: every planned episode is `FINALIZED`. Reopening an episode moves the Story back to `IN_PRODUCTION`.
+- Editing the brief after `CAST` does not change existing characters or plans. The user regenerates them on purpose.
 
 ---
 
@@ -327,6 +387,8 @@ Each requirement has an ID. "AC" is the acceptance criterion a test or demo MUST
 | VOX-4 | SHOULD let the user choose among a configured list of voice ids. | Voice dropdown lists configured voices. |
 | VOX-5 | MUST fall back to `ELEVENLABS_FALLBACK_MODEL` if the primary model is rejected, and log the fallback. | Adapter test simulates rejection and succeeds with the fallback. |
 | VOX-6 | MUST validate word timings (monotonic, within audio duration). If timings are missing or invalid, estimate them evenly across the duration and set `timings_estimated=true`. | Test with missing timings still produces captions. |
+| VOX-7 | MUST synthesize each scene line with its speaker's voice (the narrator voice, or the character's voice) and build the scene audio by joining the lines with a 0.15 s gap. Word timings are offset into scene time and carry the speaker. A Single scene is one narrator line. | Fake test: a two-speaker scene has ordered timings, each tagged with its speaker, and the audio length equals the lines plus gaps. |
+| VOX-8 | MUST count characters per line against `DAILY_TTS_CHARACTER_LIMIT` and cache each line on its own (VOX-2). | Editing one line re-synthesizes only that line. |
 
 ### 10.6 Captions
 
@@ -336,6 +398,7 @@ Each requirement has an ID. "AC" is the acceptance criterion a test or demo MUST
 | CAP-2 | MUST style captions: bold sans-serif, white fill, black outline, centered, placed in the lower-middle area (about 65-75% of frame height). The word being spoken MUST be highlighted (accent color and a short scale-in). | Golden still frame (`remotion still`) of a fixture scene; the style constants live in one `captionStyle.ts`. |
 | CAP-3 | MUST show a scene's `on_screen_text` in a separate top-aligned style during the first 3 seconds of that scene, with a short fade or slide in and out. | Cue JSON golden file has the on-screen text with the right timing; a still frame at 1 s shows it, one at 3.5 s does not. |
 | CAP-4 | MUST render any text safely (braces, backslashes, quotes, emoji) and MUST use only fonts bundled in `apps/renderer/public/fonts`, loaded and awaited before the first frame. No system or web fonts. | Fixture with braces, backslashes and emoji renders without error; the render works with networking off. |
+| CAP-5 | MUST color dialogue captions with the speaker's `caption_color`. Narrator captions stay white. A cue never mixes two speakers. | Golden cue JSON for a two-speaker scene; a still frame shows a colored dialogue caption. |
 
 ### 10.7 Render
 
@@ -362,6 +425,52 @@ Each requirement has an ID. "AC" is the acceptance criterion a test or demo MUST
 | OPS-3 | MUST enforce the daily limits in section 15 and return HTTP 429 `QUOTA_EXCEEDED` when exceeded. | Test sets a limit of 1 and the second call returns 429. |
 | OPS-4 | MUST expose `GET /health` checking database and storage. | Returns 200 when both reachable, 503 otherwise. |
 | OPS-5 | MUST start with `docker compose up`, and MUST work with `PROVIDER_MODE=fake` and no API keys. | SC-4 and SC-5 pass. |
+
+### 10.9 Story setup (ADR 0005)
+
+| ID | Requirement | AC |
+|---|---|---|
+| STY-1 | MUST create a Story with title, context (plain text, 20-4,000 chars), episode_count (1-3), target_seconds (30-90), visual_style and narrator_voice_id. The language MUST be `en`. | `POST /stories` returns 201 with status `DRAFT`; another language returns 422. |
+| STY-2 | MUST run a research agent on the context. A planner call produces up to 3 queries; there are at most 2 rounds and at most 6 searches; a synthesizer call then produces a StoryBrief. Every fact's `source_urls` MUST come from this run's search results, or the fact MUST be marked `from_context` with no URLs. | A fake-provider test counts searches (6 or fewer) and checks every URL is in the run's results. |
+| STY-3 | MUST let the user edit the brief. Every save creates a new StoryBrief version; earlier versions are never changed. | After two edits, three versions exist and the first is unchanged. |
+| STY-4 | MUST keep facts and invention apart: `key_facts` hold sourced or context facts; `creative_notes` say what the story may invent. Both reach the script prompt, labeled. | Schema test and a prompt snapshot. |
+| STY-5 | MUST expose research progress (`queries_run`) in the Story status while research runs, as RES-4 does. | Status shows the queries growing. |
+
+### 10.10 Characters
+
+| ID | Requirement | AC |
+|---|---|---|
+| CHR-1 | MUST suggest 2-5 characters from the brief, each with name, role, traits and visual_description. | Schema validation passes; the count is 2-5. |
+| CHR-2 | MUST let the user add, edit, reorder and delete characters, keeping 1-5. | Adding a 6th or deleting the last returns 422. |
+| CHR-3 | MUST give each character a voice from the configured list, distinct from the narrator voice and from every other character's voice. | A duplicate voice returns 422. |
+| CHR-4 | MUST generate a reference portrait per character from its visual_description and the Story's visual_style. The user approves it or regenerates it with an optional instruction (at most 300 chars). Editing visual_description clears approval. | Approve sets `reference_approved`; an edit resets it to false. |
+| CHR-5 | SHOULD play a short preview for each voice, cached per voice id. | A second preview of the same voice makes 0 provider calls. |
+| CHR-6 | MUST assign each character a `caption_color` from a fixed palette that stays readable over images. | Colors are unique within a Story. |
+
+### 10.11 Episodes and continuity
+
+| ID | Requirement | AC |
+|---|---|---|
+| EPI-1 | MUST generate a plan for all episodes at once: title, beat_summary and cliffhanger (none for the last episode). The user can edit every field. | The plan count equals `episode_count`; the last cliffhanger is null. |
+| EPI-2 | MUST allow starting episode N only when the Story is `PLANNED` or later and episodes 1 to N-1 are `FINALIZED`. Starting creates the episode's Project. | Starting episode 2 before episode 1 is finalized returns 409. |
+| EPI-3 | MUST write the episode script from the brief, characters, EpisodePlan[N] and every earlier StoryMemory. Hooks work as in SCR-1 and SCR-2. Scene 0 opens with the selected hook. For N > 1, a recap of at most 20 words follows the hook within the first 2 scenes. Scene count and duration rules follow SCR-3. | A prompt snapshot contains the memories; a validator checks the hook position and recap length. |
+| EPI-4 | MUST tag every line with a speaker: `narrator` or a character of the Story. A character line is at most 30 words, and a speaking character MUST be in that scene's `character_ids`. | Validation rejects unknown speakers, and the section 13 retry rule applies. |
+| EPI-5 | MUST end a non-final episode on its plan's cliffhanger and resolve the main thread in the final episode. | Prompt rule snapshot-tested; judged in the manual review. |
+| EPI-6 | MUST finalize a `RENDERED` episode by writing a StoryMemory (summary, character changes, open threads). The episode becomes `FINALIZED` and read-only. | After finalize, a scene PATCH returns 409 and a memory row exists. |
+| EPI-7 | MUST allow reopening a finalized episode only while the next episode has not started. Reopening deletes that episode's StoryMemory. | Reopening episode N after episode N+1 started returns 409. |
+| EPI-8 | MUST export the series as Markdown: brief with sources, characters, and every episode's script with speakers, plus a signed link to each rendered episode. | Export contains every section. |
+| UI-6 | MUST provide a Story workspace with sections: Context and brief, Characters, Episode plan, Episodes (each opens the existing wizard, with Images in place of Footage), Export. The project list shows Singles and Stories. | Each section is restored from API state after a reload. |
+
+### 10.12 AI scene images
+
+| ID | Requirement | AC |
+|---|---|---|
+| IMG-1 | MUST generate one 9:16 image per episode scene through `ImageProvider`. The prompt combines the Story's visual_style and the scene's `image_prompt`. The approved reference images of the scene's `character_ids` (at most 3) are passed as references. | A fake-provider test checks the prompt and the reference images passed. |
+| IMG-2 | MUST cache by `sha256(prompt, reference image keys, model)`. An unchanged scene MUST NOT call the provider again. | Re-running `images` makes 0 provider calls for unchanged scenes. |
+| IMG-3 | MUST let the user regenerate one scene's image with an optional instruction (at most 300 chars), keep up to 4 candidates per scene, and select one. | Exactly one `is_selected` asset per scene. |
+| IMG-4 | MUST enforce `DAILY_IMAGE_LIMIT` and write a `UsageRecord` per image. | With a limit of 1, the second call returns 429 `QUOTA_EXCEEDED`. |
+| IMG-5 | MUST NOT fail the episode when an image cannot be made: fall back to the AST-5 solid background. | A fake provider error still renders. |
+| IMG-6 | MUST NOT ask for the likeness of a real, identifiable person. Characters and scenes are described by look, never by a real person's name. | Prompt rule plus a snapshot test. |
 
 ---
 
@@ -395,6 +504,37 @@ Base path `/api/v1`. JSON in and out. Errors use `{"error": {"code": "<ERROR_COD
 | `POST /projects/{id}/retry` | Re-run the failed step of a `FAILED` project (UI-2, ADR 0003) | 202 |
 | `GET /projects/{id}/export` | Signed MP4 URL, script Markdown, attribution. Works once a script exists; video fields are `null` before the render (ADR 0003) | 200 |
 | `GET /health` | Database and storage check | 200 or 503 |
+
+`PATCH /projects/{id}/scenes/{scene_id}` also accepts `lines` (and, for episodes, `character_ids` and `image_prompt`). For a Single, `narration` still works and sets the one narrator line.
+
+Story mode routes (ADR 0005):
+
+| Method and path | Purpose | Success |
+|---|---|---|
+| `POST /stories` | Create a Story. Body: `title`, `context`, `episode_count`, `target_seconds?`, `visual_style`, `narrator_voice_id?` | 201 Story |
+| `GET /stories` | List Stories, newest first | 200 |
+| `GET /stories/{id}` | Story with its brief, characters, plan and episode summaries | 200 |
+| `DELETE /stories/{id}` | Delete the Story, its episodes and all media | 204 |
+| `GET /stories/{id}/status` | Story status, current step, per-step state, per-episode status, error | 200 |
+| `POST /stories/{id}/research` | Run the research agent on the context | 202 |
+| `GET /stories/{id}/brief`, `PUT /stories/{id}/brief` | Read the latest brief (`?version=N` for older); save an edit as a new version | 200 |
+| `POST /stories/{id}/characters/suggest` | AI suggests the cast | 202 |
+| `GET /stories/{id}/characters`, `POST /stories/{id}/characters` | List; add one | 200 / 201 |
+| `PATCH /stories/{id}/characters/{cid}`, `DELETE /stories/{id}/characters/{cid}` | Edit; delete | 200 / 204 |
+| `POST /stories/{id}/characters/reorder` | Body: `character_ids[]` | 200 |
+| `POST /stories/{id}/characters/{cid}/reference-image` | Generate the reference portrait. Body: `instruction?` | 202 |
+| `POST /stories/{id}/characters/{cid}/reference-image/approve` | Approve the current reference | 200 |
+| `GET /voices` | Configured voices | 200 |
+| `POST /voices/{voice_id}/preview` | Signed URL of a cached preview clip | 200 |
+| `POST /stories/{id}/plan` | Generate the episode plan | 202 |
+| `GET /stories/{id}/plan`, `PATCH /stories/{id}/plan/{n}` | Read; edit one episode's plan | 200 |
+| `POST /stories/{id}/episodes/{n}/start` | Create episode N's Project (EPI-2) | 201 Project |
+| `POST /projects/{id}/images` | Generate scene images for an episode | 202 |
+| `POST /projects/{id}/scenes/{scene_id}/images/regenerate` | Regenerate one scene's image. Body: `instruction?` | 202 |
+| `POST /projects/{id}/scenes/{scene_id}/images/select` | Body: `asset_id` | 200 |
+| `POST /projects/{id}/finalize` | Write StoryMemory and finalize the episode | 202 |
+| `POST /projects/{id}/reopen` | Reopen a finalized episode (EPI-7) | 200 |
+| `GET /stories/{id}/export` | Series Markdown and signed links to rendered episodes | 200 |
 
 Status response shape:
 
@@ -481,7 +621,20 @@ class StorageProvider(Protocol):
 
 class Renderer(Protocol):
     async def render(self, plan: "RenderPlan") -> "RenderResult": ...
+
+class GeneratedImage(BaseModel):
+    image: bytes
+    mime_type: Literal["image/png", "image/jpeg"]
+    width: int
+    height: int
+    model: str
+
+class ImageProvider(Protocol):          # Story mode, ADR 0005
+    async def generate(self, *, prompt: str, references: list[bytes],
+                       aspect_ratio: Literal["9:16", "1:1"]) -> GeneratedImage: ...
 ```
+
+`TtsProvider` does not change for multi-voice. Core synthesizes one line at a time with that speaker's voice (VOX-7).
 
 **Adapter rules**
 
@@ -492,6 +645,7 @@ class Renderer(Protocol):
 - `S3Storage`: works against R2 and MinIO through `S3_ENDPOINT_URL`.
 - `RemotionRenderer` (default): a pure function builds each scene's input props (JSON) and the `npx remotion render` argument list; a subprocess runner with timeout runs it. It uses the FFmpeg command builders for concat, audio and the final pass. No Node code is imported into Python; the only interface is the CLI plus a props file.
 - `FfmpegRenderer` (fallback): pure command builders (section 14) plus a subprocess runner with timeout.
+- `GeminiImage`: Gemini image generation through the `google-genai` SDK, with reference images passed as image parts; model from `GEMINI_IMAGE_MODEL`; map 429 to `PROVIDER_RATE_LIMITED` and a safety block to a non-retryable error that triggers IMG-5. `VERIFY` the model name, reference-image support, the aspect-ratio option and the free-tier quota.
 
 **Fakes (deterministic, no network)**
 
@@ -500,6 +654,7 @@ class Renderer(Protocol):
 - `FakeTts`: returns silent WAV of 1 second per 3 words with synthetic word timings.
 - `FakeStock`: returns small bundled test clips.
 - `FakeStorage`: local directory.
+- `FakeImage`: returns small bundled fixture PNGs (no new dependency).
 
 ---
 
@@ -537,6 +692,64 @@ class ScriptOutput(BaseModel):
     call_to_action: str | None
 ```
 
+Story mode schemas (ADR 0005):
+
+```python
+class BriefFact(BaseModel):
+    text: str
+    source_urls: list[str]          # subset of retrieved URLs; empty when from_context
+    from_context: bool
+
+class StoryBriefOutput(BaseModel):
+    logline: str                    # <= 30 words
+    setting: str
+    tone: str
+    key_facts: list[BriefFact]      # 5-12
+    creative_notes: str
+
+class CharacterDraft(BaseModel):
+    name: str
+    role: Literal["protagonist", "antagonist", "supporting"]
+    traits: str
+    visual_description: str         # look only, never a real person's likeness
+
+class CastOutput(BaseModel):
+    characters: list[CharacterDraft]    # 2-5
+
+class EpisodeBeat(BaseModel):
+    title: str
+    beat_summary: str
+    cliffhanger: str | None         # None only for the last episode
+
+class EpisodePlanOutput(BaseModel):
+    episodes: list[EpisodeBeat]     # exactly episode_count
+
+class Line(BaseModel):
+    speaker: str                    # "narrator" or a character name; code maps names to ids
+    text: str                       # character lines <= 30 words
+
+class EpisodeSceneDraft(BaseModel):
+    lines: list[Line]               # 1-6
+    character_names: list[str]      # 0-3, on screen
+    image_prompt: str
+    on_screen_text: str | None
+    est_duration_s: float           # 3-15
+
+class EpisodeScriptOutput(BaseModel):
+    title: str
+    scenes: list[EpisodeSceneDraft] # 5-10
+    call_to_action: str | None
+
+class CharacterChange(BaseModel):
+    character_name: str
+    change: str
+
+class StoryMemoryOutput(BaseModel):
+    summary: str                    # <= 120 words
+    character_changes: list[CharacterChange]
+    open_threads: list[str]
+```
+
 ### 13.2 Rules
 
 - Prompts live in `prompts/<name>/v<N>.md` (Jinja2 templates) with their schema in the same package. Prompts are versioned; a new version is a new file.
@@ -545,6 +758,8 @@ class ScriptOutput(BaseModel):
 - Narration language equals `project.language`. `search_keywords` are always English.
 - Speaking-rate estimate for `est_duration_s`: about 2.5 words per second in English. Recompute from real voiceover duration after `voiceover`.
 - Snapshot-test the rendered prompts so changes show in review.
+- Story prompts receive the brief's facts and creative notes labeled separately (STY-4), the characters by name with traits, and earlier StoryMemory in episode order. Speaker and character names in LLM output are mapped to ids in code; an unknown name fails validation (EPI-4).
+- Image prompts describe look, setting, lighting and framing. They never name a real person (IMG-6).
 
 ---
 
@@ -565,7 +780,7 @@ class ScriptOutput(BaseModel):
    - **Transitions:** a short fade-in over the first 6 frames of every scene after the first. Transitions stay inside the scene so segments can be cached and concatenated.
    Render a silent H.264 segment (`--codec h264 --crf 18 --muted`, `yuv420p`). Cache it by `sha256(scene props + asset_key + renderer bundle hash)`.
 3. **Concatenate** the segments with the FFmpeg concat demuxer (`-c copy`).
-4. **Audio (FFmpeg):** concatenate the scene voiceovers, padding each to `duration_i` with silence.
+4. **Audio (FFmpeg):** build each scene's audio from its line voiceovers joined with a 0.15 s gap (VOX-7), then concatenate the scenes, padding each to `duration_i` with silence. `voiceover_i.duration_s` in the timing rule is the joined scene audio length.
 5. **Final pass (FFmpeg):** mux the audio and encode with the output settings above. Captions are already in the frames, so there is no subtitle burn.
 6. Make the thumbnail (RND-7), upload the MP4 and the thumbnail, and update `RenderJob`.
 
@@ -588,6 +803,7 @@ The subprocess runner is separate from the builders. `REMOTION_CONCURRENCY` sets
 
 - SIL OFL fonts live in `apps/renderer/public/fonts` and load with `@remotion/fonts` (or `FontFace`) before the first frame. Start with Noto Sans Bold. For Malayalam later, add Noto Sans Malayalam; Chrome shapes complex scripts with HarfBuzz, so shaping comes with the renderer (still `VERIFY` with a test render). The FFmpeg fallback keeps its own copy in `backend/assets/fonts`.
 - Caption style: bold, white, black outline, centered, lower-middle, with the spoken word highlighted. On-screen text style: top-aligned, smaller, shown for the first 3 seconds of its scene.
+- Speaker colors (CAP-5): each cue carries `speaker_color`; dialogue cues use the character's `caption_color` for the fill, narrator cues stay white. Story episodes use generated images, which take the existing image (Ken Burns) path, so no new composition is needed.
 
 ---
 
@@ -623,6 +839,11 @@ All settings load through `pydantic-settings` into one typed object. `.env.examp
 | `DAILY_LLM_CALL_LIMIT` | `200` | Per user per day |
 | `DAILY_TTS_CHARACTER_LIMIT` | `10000` | Per user per day |
 | `DAILY_RENDER_LIMIT` | `20` | Per user per day |
+| `GEMINI_IMAGE_MODEL` | none (`VERIFY`) | Image model for Story mode (ADR 0005) |
+| `DAILY_IMAGE_LIMIT` | `60` | Generated images per user per day (IMG-4) |
+| `MAX_STORY_EPISODES` | `3` | Hard cap on `episode_count` |
+
+`ELEVENLABS_VOICE_IDS` needs at least 6 voices for Story mode: a narrator and up to 5 characters (CHR-3).
 
 ---
 
@@ -634,7 +855,7 @@ All settings load through `pydantic-settings` into one typed object. `.env.examp
 | NFR-2 | Performance | A 60-second video renders in under 5 minutes on a modest 2-vCPU server with at least 4 GB RAM (Remotion's headless Chrome needs the memory). `VERIFY` with a benchmark in Week 6; if Remotion misses it, cache segments more aggressively, lower the segment quality, or raise the server size before falling back to `ffmpeg`. |
 | NFR-3 | Reliability | Retried steps never repeat paid provider calls (section 9.3). |
 | NFR-4 | Security | Media served only through signed URLs; secrets only in environment variables; never logged. |
-| NFR-5 | Security | Input limits: topic_input 500 chars; scene text 600 chars; reject larger with 422. |
+| NFR-5 | Security | Input limits: topic_input 500 chars; scene text 600 chars; story context 4,000 chars; visual_style 200 chars; regenerate instructions 300 chars; reject larger with 422. |
 | NFR-6 | Privacy | Deleting a project removes its data. Do not send private user content to free-tier LLM calls (`VERIFY` data-use terms). |
 | NFR-7 | Cost | Free tiers first; every paid or limited call recorded in `UsageRecord`. |
 | NFR-8 | Maintainability | `mypy` clean in strict mode for `core`; Ruff clean; import-linter contract passes. |
@@ -656,6 +877,8 @@ All settings load through `pydantic-settings` into one typed object. `.env.examp
   - `E2E-1`: create project, research, pick topic, script, voiceover, assets, render, export. `ffprobe` confirms 1080x1920, H.264, AAC, 30 fps, duration within 1 second of the expected total.
   - `E2E-2`: delete project removes rows and storage keys.
   - `E2E-3`: failing step then retry resumes from the failed step without repeating completed steps.
+  - `E2E-4` (Story mode): create a 2-episode Story, research, cast, approve reference images, plan, then episode 1 through render and finalize; episode 2's script prompt contains episode 1's memory and its scenes contain a recap; render episode 2, finalize, and the Story is `COMPLETE`.
+- **Golden-file additions for Story mode:** story prompts (brief, cast, plan, episode script, memory), multi-speaker cue JSON, and a still frame with a colored dialogue caption.
 - **Manual real-provider smoke test:** one real run before each release, recorded in the PR.
 
 ### 17.2 Definition of done (per task)
@@ -679,10 +902,14 @@ Build in vertical slices. Each week ends with something runnable.
 | 2 | Walking skeleton: a fake-provider pipeline that renders a placeholder MP4 end to end (`E2E-1` in fake mode) | `PRJ-1`, `PRJ-2`, `RND-1`, `RND-2` |
 | 3 | Real research and script: Tavily and Gemini adapters, agent, hooks, script, storyboard | `RES-*`, `SCR-1` to `SCR-4` |
 | 4 | Storyboard editor UI, script versions, export of the plan. **Release v0.1.** | `SCR-5` to `SCR-8`, `UI-1` to `UI-3` |
-| 5 | Pexels assets and ElevenLabs voiceover per scene | `AST-*`, `VOX-1` to `VOX-5` |
-| 6 | Remotion renderer (`apps/renderer`, `KadhaScene`), animated captions from word timings, and the render on the worker; FFmpeg kept as the fallback | `CAP-*`, `VOX-6`, `RND-3` to `RND-9` |
+| 5 | Pexels assets and ElevenLabs voiceover **per line** (Scene `narration` becomes `lines`; a Single scene is one narrator line) | `AST-*`, `VOX-1` to `VOX-5`, `VOX-7` |
+| 6 | Remotion renderer (`apps/renderer`, `KadhaScene`), animated captions from word timings with speaker colors, and the render on the worker; FFmpeg kept as the fallback | `CAP-*` (incl. `CAP-5`), `VOX-6`, `RND-3` to `RND-9` |
 | 7 | Hardening: retries, idempotency, usage limits, progress UI, error states | `OPS-1` to `OPS-3`, `UI-2`, `NFR-3`, `NFR-5` |
 | 8 | PoC review against SC-1 to SC-5, recorded demo, README. **Release v0.2 (PoC complete).** | `SC-*`, `UI-4`, `EXP-*` |
+| 9 | Story setup: Story and StoryBrief, story research agent, brief editor, Story workspace shell | `STY-*`, `UI-6` (part) |
+| 10 | Characters: cast suggestion, character editor, voices and previews, `ImageProvider` with Gemini and fake adapters, reference portraits | `CHR-*`, `IMG-6` |
+| 11 | Episode plan, episode script with dialogue and continuity, scene images | `EPI-1` to `EPI-5`, `IMG-1` to `IMG-5`, `VOX-8` |
+| 12 | Finalize and StoryMemory, episodes 2 and 3, reopen, series export, `E2E-4`. **Release v0.3 (Story mode).** | `EPI-6` to `EPI-8`, `UI-6` |
 
 Build-time checks:
 
@@ -691,6 +918,9 @@ Build-time checks:
 - [ ] Week 5: confirm `eleven_v4` works on your ElevenLabs plan and returns usable word timings; if not, use `eleven_multilingual_v2` or forced alignment.
 - [ ] Before week 6: read the current Remotion license and confirm you qualify for the free tier; pin the latest stable Remotion version; check that its headless Chrome runs in the worker's base image (Debian/Ubuntu, not Alpine).
 - [ ] Week 6: benchmark a 60-second render against NFR-2 and record the result in the spec.
+- [ ] Before week 9: decide on the Gemini text quota. The free tier allows 20 requests a day, and a 3-episode Story needs about 15-20 LLM calls (billing, another model, or a lower `DAILY_LLM_CALL_LIMIT`).
+- [ ] Before week 10: pick `GEMINI_IMAGE_MODEL`; confirm it accepts reference images and a 9:16 aspect ratio, and check its free-tier quota and data-use terms.
+- [ ] Before week 10: configure at least 6 ElevenLabs voices and check the monthly credits against about 5,000 characters per 3-episode Story.
 
 ---
 
@@ -698,8 +928,9 @@ Build-time checks:
 
 | Phase | Items |
 |---|---|
-| v0.3 (weeks 9-12) | YouTube publishing (OAuth, upload as a Short, test mode first), color grading with LUT presets, silence removal, own-footage upload with Whisper, background music |
-| Later | Instagram Reels publishing, scheduling, timeline editor (evaluate open-source foundations first), topic backlog, competitor watch, voice cloning with consent checks, multilingual output, performance analytics, multi-user auth and billing |
+| v0.3 (weeks 9-12) | Story mode (ADR 0005): sections 4.1a and 10.9-10.12 |
+| v0.4 | YouTube publishing (OAuth, upload as a Short, test mode first), color grading with LUT presets, silence removal, own-footage upload with Whisper, background music |
+| Later | Instagram Reels publishing, scheduling, timeline editor (evaluate open-source foundations first), topic backlog, competitor watch, voice cloning with consent checks, multilingual output (Malayalam first, including Story mode), stories longer than 3 episodes, links and files as story context, AI images for Single projects, ElevenLabs Text to Dialogue for multi-voice scenes, performance analytics, multi-user auth and billing |
 
 **Multilingual groundwork already in the PoC:** a language code on every project, script, and voiceover; scripts generated directly in the target language; English `search_keywords`; fonts and prompts kept in configuration. Before enabling any language: test the voice, word timings, and caption rendering in that language.
 
@@ -720,6 +951,7 @@ These are starting thresholds; adjust after the first benchmark.
 
 - **Gemini API:** free tier has rate and daily limits, and free-tier data may be used to improve Google products. Keep private user content out of PoC prompts. Model names and limits change often.
 - **ElevenLabs:** the free plan gives about 10,000 credits a month, has no commercial license, and needs attribution. Use a paid plan before monetized videos. Malayalam support in the chosen model is unconfirmed.
+- **Gemini image generation:** image models may have little or no free tier, and generated images may carry a watermark (for example SynthID). Check the model name, quota, reference-image support and terms before week 10.
 - **Tavily:** the free plan gives 1,000 credits a month; searches stop at the limit.
 - **Pexels:** free API with attribution and usage rules; show attribution in exports.
 - **YouTube Data API:** daily quota units, costly uploads, and unverified projects may be limited to private uploads until audited. Use test mode first.
@@ -745,6 +977,11 @@ These are starting thresholds; adjust after the first benchmark.
 | Platform policy on AI-generated content | Reduced reach | Keep human review and original input central |
 | Stock and music copyright | Takedowns | License-clear sources, show attribution |
 | Limited time (full-time job) | Slow progress | Small weekly goals, build in public |
+| Gemini text free tier (20 requests a day) | A 3-episode Story needs about 15-20 calls, so one Story a day at most | Decide before week 9; cache every step; usage caps |
+| Image model has no free tier | Story mode cannot run on free tiers | `VERIFY` before week 10; fake provider for development; IMG-5 fallback keeps renders working |
+| Character drift between images | Characters look different from scene to scene | Approved reference images, a fixed visual_style, at most 3 references per scene, per-scene regenerate |
+| Stories about real history or people | Misinformation or likeness problems | Sourced facts kept apart from invention (STY-4); no real-person likeness (IMG-6) |
+| ElevenLabs credits with many voices | Voiceover throttled | Per-line cache (VOX-8), cached previews (CHR-5), usage caps |
 
 ---
 
@@ -768,6 +1005,12 @@ These are starting thresholds; adjust after the first benchmark.
 | License | MIT | Simple and reusable |
 | YouTube publishing | After the PoC review | Keeps the PoC slice small |
 | Provider changes | After measured benchmarks | Avoid churn |
+| Story mode (ADR 0005) | A Story of 1-3 episodes; each episode is a Project, so the v1.1 pipeline is reused | Owner wants episodic stories; reuse keeps the change small |
+| Story visuals | AI images with approved character reference images (Gemini) | Stock footage cannot keep a character consistent; AI video is too costly |
+| Story voices | Narrator plus one distinct voice per character, synthesized per line | Owner's choice; per-line synthesis reuses `TtsProvider` and its cache |
+| Story continuity | Plan every episode up front; write scripts one at a time; StoryMemory written on finalize | Cliffhangers line up, and episode 1 can be fixed before episode 2 is written |
+| Story language and context | English only; plain-text context | Keeps v0.3 small; Malayalam and files later |
+| Build order | Single PoC first (v0.2), then Story mode (v0.3); YouTube publishing moves to v0.4 | Finish the working pipeline before extending it |
 
 ---
 
@@ -781,6 +1024,13 @@ These are starting thresholds; adjust after the first benchmark.
 - **Step:** one durable unit of the pipeline (for example `voiceover`).
 - **Segment:** a rendered, silent, normalized video clip for one scene.
 - **PoC:** proof of concept, the first release (v0.2).
+- **Single:** a project that makes one standalone video.
+- **Story:** a series of 1-3 connected episodes with shared characters (Story mode).
+- **Episode:** one video of a Story; a Project with a `story_id`.
+- **Story brief:** the researched summary of the owner's context: logline, setting, tone, sourced facts and creative notes.
+- **Line:** one spoken sentence or passage in a scene, by the narrator or a character.
+- **Reference image:** an approved portrait of a character, passed to the image model to keep the character consistent.
+- **Story memory:** the summary, character changes and open threads written when an episode is finalized, read by later episodes.
 
 ---
 
