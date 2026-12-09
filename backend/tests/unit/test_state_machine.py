@@ -123,3 +123,22 @@ def test_retry_requires_failed() -> None:
 )
 def test_script_edit_invalidates_later_steps(before: S, after: S) -> None:
     assert script_edited(ProjectState(status=before)).status is after
+
+
+@pytest.mark.parametrize(
+    ("failed", "after"),
+    [
+        (Step.RESEARCH, S.FAILED),
+        (Step.SCRIPT, S.FAILED),
+        (Step.VOICEOVER, S.SCRIPTED),
+        (Step.ASSETS, S.SCRIPTED),
+        (Step.RENDER, S.SCRIPTED),
+    ],
+)
+def test_script_edit_clears_a_later_step_failure(failed: Step, after: S) -> None:
+    state = step_failed(ProjectState(status=S.VOICED), failed, ErrorCode.RENDER_FAILED, "x")
+    edited = script_edited(state)
+    assert edited.status is after
+    if after is S.SCRIPTED:
+        assert edited.error_code is None
+        assert edited.failed_step is None

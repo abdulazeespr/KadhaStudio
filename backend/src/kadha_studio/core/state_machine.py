@@ -91,8 +91,16 @@ def retry(state: ProjectState) -> ProjectState:
 
 
 def script_edited(state: ProjectState) -> ProjectState:
-    """An edit after voiceover invalidates voiceover, assets and render."""
+    """An edit after voiceover invalidates voiceover, assets and render.
+
+    A failure in one of those later steps is cleared too: the edit replaces the input that
+    failed, so the project is `SCRIPTED` again (ADR 0003). Other failures stay.
+    """
     if state.status is ProjectStatus.FAILED:
+        if state.failed_step is not None and rank(RESULT_STATUS[state.failed_step]) > rank(
+            ProjectStatus.SCRIPTED
+        ):
+            return ProjectState(status=ProjectStatus.SCRIPTED)
         return state
     if rank(state.status) > rank(ProjectStatus.SCRIPTED):
         return ProjectState(status=ProjectStatus.SCRIPTED)

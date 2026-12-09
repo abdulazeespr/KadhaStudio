@@ -9,6 +9,7 @@ from kadha_studio.core.text import word_count
 from kadha_studio.prompts.schemas import (
     HookSet,
     ResearchOutput,
+    SceneDraft,
     ScriptOutput,
     TopicIdea,
 )
@@ -85,24 +86,7 @@ def check_script(script: ScriptOutput, target_seconds: int) -> list[str]:
     if not script.title.strip():
         problems.append("The title is empty.")
     for i, scene in enumerate(script.scenes, start=1):
-        if not scene.narration.strip():
-            problems.append(f"Scene {i} has no narration.")
-        if not scene.visual_description.strip():
-            problems.append(f"Scene {i} has no visual_description.")
-        if not MIN_SCENE_S <= scene.est_duration_s <= MAX_SCENE_S:
-            problems.append(
-                f"Scene {i} est_duration_s is {scene.est_duration_s:g}; "
-                f"it must be {MIN_SCENE_S:g} to {MAX_SCENE_S:g}."
-            )
-        keywords = [k for k in scene.search_keywords if k.strip()]
-        if not MIN_KEYWORDS <= len(keywords) <= MAX_KEYWORDS:
-            problems.append(
-                f"Scene {i} has {len(keywords)} search_keywords; "
-                f"give {MIN_KEYWORDS} to {MAX_KEYWORDS}."
-            )
-        non_english = [k for k in keywords if not k.isascii()]
-        if non_english:
-            problems.append(f"Scene {i} search_keywords must be English: {', '.join(non_english)}.")
+        problems += check_scene(scene, i)
     low, high = duration_bounds(target_seconds)
     total = sum(s.est_duration_s for s in script.scenes)
     if not low <= total <= high:
@@ -110,4 +94,28 @@ def check_script(script: ScriptOutput, target_seconds: int) -> list[str]:
             f"Scene durations add up to {total:g} s; they must add up to {low:g}-{high:g} s "
             f"(target {target_seconds} s)."
         )
+    return problems
+
+
+def check_scene(scene: SceneDraft, number: int = 1) -> list[str]:
+    """SCR-3 and SCR-4 rules for one scene; `number` is 1-based, for the messages."""
+    i = number
+    problems: list[str] = []
+    if not scene.narration.strip():
+        problems.append(f"Scene {i} has no narration.")
+    if not scene.visual_description.strip():
+        problems.append(f"Scene {i} has no visual_description.")
+    if not MIN_SCENE_S <= scene.est_duration_s <= MAX_SCENE_S:
+        problems.append(
+            f"Scene {i} est_duration_s is {scene.est_duration_s:g}; "
+            f"it must be {MIN_SCENE_S:g} to {MAX_SCENE_S:g}."
+        )
+    keywords = [k for k in scene.search_keywords if k.strip()]
+    if not MIN_KEYWORDS <= len(keywords) <= MAX_KEYWORDS:
+        problems.append(
+            f"Scene {i} has {len(keywords)} search_keywords; give {MIN_KEYWORDS} to {MAX_KEYWORDS}."
+        )
+    non_english = [k for k in keywords if not k.isascii()]
+    if non_english:
+        problems.append(f"Scene {i} search_keywords must be English: {', '.join(non_english)}.")
     return problems

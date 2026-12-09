@@ -1,25 +1,44 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  api,
-  errorMessage,
-  type Hook,
-  type ProjectDetail,
-  type ProjectStatus,
-  type Script,
-  type Topic,
-} from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
+import { HooksPanel } from "./hooks-panel";
+import { ExportPanel, RenderPanel, VoiceFootagePanel } from "./production-panels";
+import { StoryboardPanel } from "./storyboard-panel";
+import { TopicPanel } from "./topic-panel";
+import { type ApiResult, Button, type Data, type PanelProps } from "./ui";
 
-const POLL_MS = 2000;
+const POLL_MS = 2000; // UI-2
 
-type Data = {
-  project: ProjectDetail;
-  status: ProjectStatus;
-  topics: Topic[];
-  hooks: Hook[];
-  script: Script | null;
+const STEPS = [
+  { key: "topic", label: "Topic", Panel: TopicPanel },
+  { key: "hooks", label: "Hooks", Panel: HooksPanel },
+  { key: "storyboard", label: "Storyboard", Panel: StoryboardPanel },
+  { key: "voice", label: "Voice & Footage", Panel: VoiceFootagePanel },
+  { key: "render", label: "Render", Panel: RenderPanel },
+  { key: "export", label: "Export", Panel: ExportPanel },
+] as const;
+
+type StepKey = (typeof STEPS)[number]["key"];
+
+/** Pipeline step (API) → wizard step (UI). */
+const WIZARD_STEP: Record<string, StepKey> = {
+  research: "topic",
+  script: "hooks",
+  voiceover: "voice",
+  assets: "voice",
+  render: "render",
 };
+
+/** The wizard step to show for a project status (UI-1: restored from API state). */
+function suggestedStep(data: Data): StepKey {
+  const { status, error, current_step } = data.status;
+  if (current_step) return WIZARD_STEP[current_step] ?? "topic";
+  if (status === "FAILED" && error?.step) return WIZARD_STEP[error.step] ?? "topic";
+  return (
+    { DRAFT: "topic", RESEARCHED: "topic", SCRIPTED: "storyboard", VOICED: "voice", ASSEMBLED: "render", RENDERED: "export" } as const
+  )[status as "DRAFT"] ?? "topic";
+}
 
 async function load(id: string): Promise<Data> {
   const path = { params: { path: { project_id: id } } };
@@ -41,17 +60,32 @@ async function load(id: string): Promise<Data> {
   };
 }
 
-/** Research → pick a topic → hooks and script (RES-1..6, SCR-1..4). */
+const STATE_STYLE: Record<string, string> = {
+  pending: "bg-neutral-100 text-neutral-600",
+  running: "bg-amber-100 text-amber-800",
+  succeeded: "bg-green-100 text-green-800",
+  failed: "bg-red-100 text-red-800",
+};
+
+/** UI-1: single-page wizard; UI-2: status polling with Retry. */
 export function ProjectView({ id }: { id: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [active, setActive] = useState<StepKey | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastStatus = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
       const next = await load(id);
       setData(next);
+      // Follow the pipeline when its status moves; otherwise keep the user's choice.
+      const key = `${next.status.status}/${next.status.current_step ?? ""}`;
+      if (key !== lastStatus.current) {
+        lastStatus.current = key;
+        setActive(suggestedStep(next));
+      }
       if (timer.current) clearTimeout(timer.current);
       if (next.status.current_step) timer.current = setTimeout(refresh, POLL_MS);
     } catch (e) {
@@ -66,35 +100,47 @@ export function ProjectView({ id }: { id: string }) {
     };
   }, [refresh]);
 
-  /** Run a request; on success refresh and keep polling while a step is running. */
-  async function act(request: () => Promise<{ error?: unknown; response: Response }>) {
-    setBusy(true);
-    setError(null);
-    try {
-      const { error, response } = await request();
-      if (!response.ok) setError(errorMessage(error));
-      await refresh();
-      // Steps run in the background: poll at least once even if the status was not yet updated.
-      if (response.status === 202) timer.current = setTimeout(refresh, POLL_MS);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const act = useCallback(
+    async (request: () => Promise<ApiResult>): Promise<boolean> => {
+      setBusy(true);
+      setError(null);
+      try {
+        const { error, response } = await request();
+        if (!response.ok) setError(errorMessage(error));
+        await refresh();
+        // Steps run in the background: poll even if the status has not moved yet.
+        if (response.status === 202) {
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(refresh, POLL_MS);
+        }
+        return response.ok;
+      } catch (e) {
+        setError(errorMessage(e));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh],
+  );
 
-  if (!data) {
+  if (!data || !active) {
     return error ? <p className="text-red-700">{error}</p> : <p className="text-neutral-500">Loading…</p>;
   }
 
-  const { project, status, topics, hooks, script } = data;
-  const path = { path: { project_id: id } };
+  const { project, status } = data;
   const running = status.current_step;
-  const disabled = busy || running !== null || status.status === "FAILED";
-  const canScript = project.selected_topic_id !== null || project.topic_input !== null;
+  const panelProps: PanelProps = {
+    id,
+    data,
+    busy,
+    locked: running !== null || status.status === "FAILED",
+    act,
+  };
+  const { Panel } = STEPS.find((s) => s.key === active) ?? STEPS[0];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <header className="space-y-2">
         <h1 className="text-2xl font-bold">{project.title}</h1>
         <p className="text-sm text-neutral-600">
@@ -102,298 +148,54 @@ export function ProjectView({ id }: { id: string }) {
           {project.language} · {project.target_seconds} s · <strong>{status.status}</strong>
           {running && <span className="ml-2 animate-pulse text-amber-700">running: {running}…</span>}
         </p>
-        <ol className="flex flex-wrap gap-2 text-xs">
+        <ol className="flex flex-wrap gap-2 text-xs" aria-label="Pipeline steps">
           {status.steps.map((s) => (
-            <li key={s.name} className={`rounded px-2 py-0.5 ${STEP_STYLE[s.state] ?? ""}`}>
+            <li key={s.name} className={`rounded px-2 py-0.5 ${STATE_STYLE[s.state] ?? ""}`}>
               {s.name}: {s.state}
+              {s.progress && ` (${s.progress.done}/${s.progress.total})`}
             </li>
           ))}
         </ol>
         {status.error && (
-          <p className="rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800">
-            {status.error.step} failed ({status.error.code}): {status.error.message}
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800">
+            <span>
+              {status.error.step} failed ({status.error.code}): {status.error.message}
+            </span>
+            <Button
+              disabled={busy}
+              onClick={() => act(() => api.POST("/api/v1/projects/{project_id}/retry", { params: { path: { project_id: id } } }))}
+            >
+              Retry {status.error.step}
+            </Button>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
           </p>
         )}
-        {error && <p className="text-sm text-red-700">{error}</p>}
       </header>
 
-      <Section title="1. Research ideas">
-        <div className="flex flex-wrap gap-2">
-          <Button
-            disabled={disabled}
-            onClick={() =>
-              act(() => api.POST("/api/v1/projects/{project_id}/research", { params: path, body: {} }))
-            }
-          >
-            {topics.length ? "Research again" : project.topic_input ? "Research this topic" : "Explore ideas"}
-          </Button>
-          {topics.length > 0 && (
-            <Button
-              disabled={disabled}
-              onClick={() =>
-                act(() =>
-                  api.POST("/api/v1/projects/{project_id}/research", {
-                    params: path,
-                    body: { exclude_titles: topics.filter((t) => !t.is_custom).map((t) => t.title).slice(0, 50) },
-                  }),
-                )
-              }
-            >
-              More ideas
-            </Button>
-          )}
-        </div>
-        {status.research && status.research.queries_run.length > 0 && (
-          <p className="text-xs text-neutral-500">Searched: {status.research.queries_run.join(" · ")}</p>
-        )}
-        <ul className="space-y-2">
-          {topics.map((t) => {
-            const selected = t.id === project.selected_topic_id;
-            return (
-              <li
-                key={t.id}
-                className={`rounded border p-3 ${selected ? "border-neutral-900 bg-white" : "border-neutral-200 bg-white"}`}
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="space-y-1">
-                    <p className="font-medium">
-                      {t.title} {t.is_custom && <span className="text-xs text-neutral-500">(custom)</span>}
-                    </p>
-                    {t.angle && <p className="text-sm text-neutral-700">{t.angle}</p>}
-                    {t.rationale && <p className="text-xs text-neutral-500">{t.rationale}</p>}
-                    {t.sources.length > 0 && (
-                      <p className="text-xs">
-                        {t.sources.map((s) => (
-                          <a
-                            key={s.url}
-                            href={s.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="mr-3 text-blue-700 hover:underline"
-                          >
-                            {s.title}
-                          </a>
-                        ))}
-                      </p>
-                    )}
-                  </div>
-                  {selected ? (
-                    <span className="text-sm font-semibold">Selected</span>
-                  ) : (
-                    <Button
-                      disabled={busy}
-                      onClick={() =>
-                        act(() =>
-                          api.POST("/api/v1/projects/{project_id}/topics/select", {
-                            params: path,
-                            body: { topic_id: t.id },
-                          }),
-                        )
-                      }
-                    >
-                      Use
-                    </Button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        <InlineForm
-          label="Or write your own topic"
-          maxLength={500}
-          disabled={busy}
-          submit="Use topic"
-          onSubmit={(text) =>
-            act(() =>
-              api.POST("/api/v1/projects/{project_id}/topics/select", {
-                params: path,
-                body: { custom_topic: text },
-              }),
-            )
-          }
-        />
-      </Section>
-
-      <Section title="2. Hooks and script">
-        <Button
-          disabled={disabled || !canScript}
-          onClick={() => act(() => api.POST("/api/v1/projects/{project_id}/script", { params: path }))}
-        >
-          {script ? "Write a new script" : "Write hooks and script"}
-        </Button>
-        {!canScript && <p className="text-sm text-neutral-500">Pick or write a topic first.</p>}
-        {hooks.length > 0 && (
-          <ul className="space-y-2">
-            {hooks.map((h) => (
-              <HookRow
-                key={h.id}
-                hook={h}
-                selected={h.id === project.selected_hook_id}
-                disabled={busy || running !== null}
-                onSelect={(customText) =>
-                  act(() =>
-                    api.POST("/api/v1/projects/{project_id}/hooks/select", {
-                      params: path,
-                      body: { hook_id: h.id, custom_text: customText },
-                    }),
-                  )
-                }
-              />
-            ))}
-          </ul>
-        )}
-      </Section>
-
-      {script && (
-        <Section title={`3. Script v${script.version}: ${script.title}`}>
-          <p className="text-sm text-neutral-600">
-            {script.scenes.length} scenes · about {Math.round(script.est_total_seconds)} s
-            {script.call_to_action && <> · CTA: {script.call_to_action}</>}
-          </p>
-          <ol className="space-y-3">
-            {script.scenes.map((s) => (
-              <li key={s.id} className="rounded border border-neutral-200 bg-white p-3 text-sm">
-                <div className="mb-1 flex justify-between text-xs text-neutral-500">
-                  <span>Scene {s.position + 1}</span>
-                  <span>{s.est_duration_s} s</span>
-                </div>
-                <p>{s.narration}</p>
-                <p className="mt-2 text-xs text-neutral-600">🎬 {s.visual_description}</p>
-                {s.on_screen_text && <p className="text-xs text-neutral-600">🔤 {s.on_screen_text}</p>}
-                <p className="text-xs text-neutral-500">🔎 {s.search_keywords.join(", ")}</p>
-              </li>
-            ))}
-          </ol>
-        </Section>
-      )}
-    </div>
-  );
-}
-
-const STEP_STYLE: Record<string, string> = {
-  pending: "bg-neutral-100 text-neutral-600",
-  running: "bg-amber-100 text-amber-800",
-  succeeded: "bg-green-100 text-green-800",
-  failed: "bg-red-100 text-red-800",
-};
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-function Button(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button
-      type="button"
-      {...props}
-      className="rounded bg-neutral-900 px-3 py-1.5 text-sm text-white disabled:opacity-40"
-    />
-  );
-}
-
-function InlineForm(props: {
-  label: string;
-  submit: string;
-  maxLength: number;
-  disabled: boolean;
-  initial?: string;
-  onSubmit: (text: string) => void;
-  onCancel?: () => void;
-}) {
-  const [text, setText] = useState(props.initial ?? "");
-  return (
-    <form
-      className="flex gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (text.trim()) props.onSubmit(text.trim());
-      }}
-    >
-      <input
-        aria-label={props.label}
-        placeholder={props.label}
-        value={text}
-        maxLength={props.maxLength}
-        onChange={(e) => setText(e.target.value)}
-        className="flex-1 rounded border px-2 py-1 text-sm"
-      />
-      <button
-        disabled={props.disabled || !text.trim()}
-        className="rounded border border-neutral-900 px-3 py-1 text-sm disabled:opacity-40"
-      >
-        {props.submit}
-      </button>
-      {props.onCancel && (
-        <button type="button" onClick={props.onCancel} className="px-2 text-sm text-neutral-500">
-          Cancel
-        </button>
-      )}
-    </form>
-  );
-}
-
-const MAX_HOOK_WORDS = 20;
-
-function HookRow(props: {
-  hook: Hook;
-  selected: boolean;
-  disabled: boolean;
-  onSelect: (customText: string | null) => void;
-}) {
-  const { hook, selected, disabled, onSelect } = props;
-  const [editing, setEditing] = useState(false);
-  return (
-    <li
-      className={`rounded border bg-white p-3 text-sm ${selected ? "border-neutral-900" : "border-neutral-200"}`}
-    >
-      {editing ? (
-        <InlineForm
-          label={`Hook, at most ${MAX_HOOK_WORDS} words`}
-          submit="Save and use"
-          maxLength={300}
-          initial={hook.text}
-          disabled={disabled}
-          onSubmit={(text) => {
-            setEditing(false);
-            onSelect(text);
-          }}
-          onCancel={() => setEditing(false)}
-        />
-      ) : (
-        <div className="flex items-start justify-between gap-4">
-          <p>
-            {hook.text} <span className="text-xs text-neutral-500">({hook.style.replace("_", " ")})</span>
-          </p>
-          <div className="flex shrink-0 gap-2">
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => setEditing(true)}
-              className="text-xs text-neutral-600 hover:underline disabled:opacity-40"
-            >
-              Edit
-            </button>
-            {selected ? (
-              <span className="text-xs font-semibold">Opening</span>
-            ) : (
+      <nav aria-label="Wizard steps">
+        <ol className="flex flex-wrap gap-1 border-b border-neutral-200">
+          {STEPS.map((step, i) => (
+            <li key={step.key}>
               <button
                 type="button"
-                disabled={disabled}
-                onClick={() => onSelect(null)}
-                className="text-xs text-blue-700 hover:underline disabled:opacity-40"
+                aria-current={active === step.key ? "step" : undefined}
+                onClick={() => setActive(step.key)}
+                className={`rounded-t px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  active === step.key ? "border border-b-0 border-neutral-200 bg-white font-semibold" : "text-neutral-600 hover:text-neutral-900"
+                }`}
               >
-                Use
+                {i + 1}. {step.label}
               </button>
-            )}
-          </div>
-        </div>
-      )}
-    </li>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <Panel {...panelProps} />
+    </div>
   );
 }

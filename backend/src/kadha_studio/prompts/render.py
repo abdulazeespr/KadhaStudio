@@ -42,6 +42,7 @@ VERSIONS: dict[str, int] = {
     "research_synthesis": 1,
     "hooks": 1,
     "script": 1,
+    "scene": 1,
 }
 
 

@@ -15,7 +15,7 @@ from kadha_studio.core.domain import FIXED_USER_ID, ProjectStatus, StepName, Ste
 from kadha_studio.core.errors import ErrorCode, KadhaError
 from kadha_studio.core.events import STEP_EVENTS
 from kadha_studio.core.progress import current_step, step_states
-from kadha_studio.core.state_machine import script_edited
+from kadha_studio.core.state_machine import retry, script_edited
 from kadha_studio.core.text import estimate_seconds, replace_opening
 from kadha_studio.db.models import (
     Asset,
@@ -301,10 +301,21 @@ async def select_hook(project_id: UUID, body: schemas.HookSelect, container: Dep
 
 
 @router.get("/{project_id}/script", response_model=schemas.ScriptOut, operation_id="getScript")
-async def get_script(project_id: UUID, container: Deps) -> schemas.ScriptOut:
+async def get_script(
+    project_id: UUID, container: Deps, version: int | None = None
+) -> schemas.ScriptOut:
+    """The latest script version, or `?version=N` (SCR-5: earlier versions stay readable)."""
     async with container.sessions() as session:
         await get_project(session, project_id)
-        script, scenes = await require_script(session, project_id)
+        if version is None:
+            script, scenes = await require_script(session, project_id)
+        else:
+            found = await session.scalar(
+                select(Script).where(Script.project_id == project_id, Script.version == version)
+            )
+            if found is None:
+                raise KadhaError(ErrorCode.NOT_FOUND, f"Script version {version} not found")
+            script, scenes = found, await scenes_of(session, found.id)
         return schemas.ScriptOut(
             id=script.id,
             version=script.version,
@@ -352,7 +363,25 @@ async def start_render(project_id: UUID, container: Deps) -> schemas.Accepted:
     return await _request_step(container, project_id, StepName.RENDER, {})
 
 
-# --- Export (skeleton of EXP-1, EXP-2) -----------------------------------------------------
+@router.post(
+    "/{project_id}/retry",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=schemas.Accepted,
+    operation_id="retryStep",
+)
+async def retry_step(project_id: UUID, container: Deps) -> schemas.Accepted:
+    """UI-2: leave FAILED and run the failed step again (PRD 9.1, ADR 0003)."""
+    async with container.sessions() as session:
+        project = await get_project(session, project_id, lock=True)
+        state = retry(state_of(project))  # 409 unless FAILED
+        assert state.failed_step is not None  # retry() checks it
+        step = state.failed_step
+        apply_state(project, replace(state, failed_step=None))
+        await session.commit()
+    return await _request_step(container, project_id, step, {})
+
+
+# --- Export: the plan (SCR-8) always, the video (EXP-1) once rendered ----------------------
 
 
 def _markdown(script: Script, scenes: list[Scene], hook: str | None) -> str:
@@ -382,8 +411,6 @@ async def get_export(project_id: UUID, container: Deps) -> schemas.ExportOut:
             .order_by(RenderJob.finished_at.desc())
             .limit(1)
         )
-        if job is None or job.output_key is None:
-            raise KadhaError(ErrorCode.INVALID_STATE, "The project has no rendered video yet")
         script, scenes = await require_script(session, project_id)
         hook = (
             await session.get(Hook, project.selected_hook_id) if project.selected_hook_id else None
@@ -403,11 +430,13 @@ async def get_export(project_id: UUID, container: Deps) -> schemas.ExportOut:
             ),
             key=lambda item: item.scene_position,
         )
-    url = await container.providers.storage.signed_url(job.output_key, EXPORT_URL_EXPIRES_S)
+    key = job.output_key if job is not None else None
     return schemas.ExportOut(
-        video_url=url,
-        video_expires_s=EXPORT_URL_EXPIRES_S,
-        duration_s=job.duration_s,
+        video_url=(
+            await container.providers.storage.signed_url(key, EXPORT_URL_EXPIRES_S) if key else None
+        ),
+        video_expires_s=EXPORT_URL_EXPIRES_S if key else None,
+        duration_s=job.duration_s if job is not None and key else None,
         script_markdown=_markdown(script, scenes, hook.text if hook else None),
         attribution=attribution,
     )

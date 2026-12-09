@@ -11,6 +11,7 @@ import pytest
 
 from kadha_studio.core.ports import SearchResult
 from kadha_studio.prompts.render import VERSIONS, Prompt, render
+from kadha_studio.prompts.schemas import SceneDraft
 
 SNAPSHOTS = Path(__file__).parent / "snapshots" / "prompts"
 
@@ -48,6 +49,34 @@ CASES: dict[str, tuple[str, dict[str, Any]]] = {
             "max_total_s": 69.0,
             "hook": "What if your heart had two backups?",
             **TOPIC,
+        },
+    ),
+    "scene": (
+        "scene",
+        {
+            "language": "en",
+            "title": "Why octopuses have three hearts",
+            "scenes": [
+                SceneDraft(
+                    narration=f"Narration {i}.",
+                    visual_description="v",
+                    on_screen_text=None,
+                    search_keywords=["a", "b"],
+                    est_duration_s=6,
+                )
+                for i in range(1, 4)
+            ],
+            "position": 0,
+            "current": SceneDraft(
+                narration="Narration 1.",
+                visual_description="Octopus on a reef.",
+                on_screen_text="3 hearts",
+                search_keywords=["octopus", "reef"],
+                est_duration_s=6,
+            ),
+            "target_s": 6,
+            "hook": "What if your heart had two backups?",
+            "instruction": "Make it funnier",
         },
     ),
 }

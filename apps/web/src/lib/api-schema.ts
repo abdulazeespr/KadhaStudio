@@ -181,6 +181,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Step
+         * @description UI-2: leave FAILED and run the failed step again (PRD 9.1, ADR 0003).
+         */
+        post: operations["retryStep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/scenes/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reorder Scenes */
+        post: operations["reorderScenes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/scenes/{scene_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Scene */
+        delete: operations["deleteScene"];
+        options?: never;
+        head?: never;
+        /** Edit Scene */
+        patch: operations["editScene"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/scenes/{scene_id}/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerate Scene
+         * @description One LLM call while the request waits (ADR 0003); locked scenes are refused.
+         */
+        post: operations["regenerateScene"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/script": {
         parameters: {
             query?: never;
@@ -188,7 +263,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Script */
+        /**
+         * Get Script
+         * @description The latest script version, or `?version=N` (SCR-5: earlier versions stay readable).
+         */
         get: operations["getScript"];
         put?: never;
         /** Start Script */
@@ -289,7 +367,10 @@ export interface components {
             /** Scene Position */
             scene_position: number;
         };
-        /** ExportOut */
+        /**
+         * ExportOut
+         * @description The plan as Markdown always (SCR-8); the video once rendered (EXP-1).
+         */
         ExportOut: {
             /** Attribution */
             attribution: components["schemas"]["Attribution"][];
@@ -298,9 +379,9 @@ export interface components {
             /** Script Markdown */
             script_markdown: string;
             /** Video Expires S */
-            video_expires_s: number;
+            video_expires_s: number | null;
             /** Video Url */
-            video_url: string;
+            video_url: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -477,6 +558,20 @@ export interface components {
             /** Queries Run */
             queries_run: string[];
         };
+        /**
+         * SceneEdit
+         * @description SCR-5 edits and the lock flag (SCR-6). Give at least one field.
+         */
+        SceneEdit: {
+            /** Locked */
+            locked?: boolean | null;
+            /** Narration */
+            narration?: string | null;
+            /** On Screen Text */
+            on_screen_text?: string | null;
+            /** Visual Description */
+            visual_description?: string | null;
+        };
         /** SceneOut */
         SceneOut: {
             /** Est Duration S */
@@ -498,6 +593,22 @@ export interface components {
             search_keywords: string[];
             /** Visual Description */
             visual_description: string;
+        };
+        /**
+         * SceneRegenerate
+         * @description SCR-6, with an optional hint for the model (ADR 0003).
+         */
+        SceneRegenerate: {
+            /** Instruction */
+            instruction?: string | null;
+        };
+        /**
+         * SceneReorder
+         * @description SCR-7: every scene id of the latest version, once, in the new order.
+         */
+        SceneReorder: {
+            /** Scene Ids */
+            scene_ids: string[];
         };
         /** ScriptOut */
         ScriptOut: {
@@ -987,9 +1098,179 @@ export interface operations {
             };
         };
     };
-    getScript: {
+    retryStep: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Accepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reorderScenes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SceneReorder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteScene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    editScene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SceneEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regenerateScene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SceneRegenerate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getScript: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
             header?: never;
             path: {
                 project_id: string;

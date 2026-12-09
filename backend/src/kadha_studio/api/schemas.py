@@ -168,6 +168,36 @@ class ScriptOut(BaseModel):
     scenes: list[SceneOut]
 
 
+class SceneEdit(BaseModel):
+    """SCR-5 edits and the lock flag (SCR-6). Give at least one field."""
+
+    narration: str | None = Field(default=None, min_length=1, max_length=2000)
+    visual_description: str | None = Field(default=None, min_length=1, max_length=1000)
+    on_screen_text: str | None = Field(default=None, max_length=200)  # "" clears it
+    locked: bool | None = None
+
+    @model_validator(mode="after")
+    def _something(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("Give at least one field to change")
+        for name in ("narration", "visual_description"):
+            if name in self.model_fields_set and not (getattr(self, name) or "").strip():
+                raise ValueError(f"{name} cannot be empty")
+        return self
+
+
+class SceneReorder(BaseModel):
+    """SCR-7: every scene id of the latest version, once, in the new order."""
+
+    scene_ids: list[UUID] = Field(min_length=1, max_length=50)
+
+
+class SceneRegenerate(BaseModel):
+    """SCR-6, with an optional hint for the model (ADR 0003)."""
+
+    instruction: str | None = Field(default=None, max_length=300)
+
+
 class VoiceoverRequest(BaseModel):
     voice_id: str | None = Field(default=None, max_length=128)
 
@@ -179,8 +209,10 @@ class Attribution(BaseModel):
 
 
 class ExportOut(BaseModel):
-    video_url: str
-    video_expires_s: int
+    """The plan as Markdown always (SCR-8); the video once rendered (EXP-1)."""
+
+    video_url: str | None
+    video_expires_s: int | None
     duration_s: float | None
     script_markdown: str
     attribution: list[Attribution]

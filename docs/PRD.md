@@ -376,9 +376,9 @@ Base path `/api/v1`. JSON in and out. Errors use `{"error": {"code": "<ERROR_COD
 | `POST /projects/{id}/script` | Generate hooks, script, and scenes | 202 |
 | `GET /projects/{id}/hooks` | List hooks | 200 |
 | `POST /projects/{id}/hooks/select` | Body: `hook_id`, optional `custom_text` (edits that hook). Scene 0 then opens with it in a new script version (ADR 0002) | 200 |
-| `GET /projects/{id}/script` | Latest script version with scenes | 200 |
-| `PATCH /projects/{id}/scenes/{scene_id}` | Edit narration, visual_description, on_screen_text, locked | 200 (new version) |
-| `POST /projects/{id}/scenes/{scene_id}/regenerate` | Regenerate one scene | 202 |
+| `GET /projects/{id}/script` | Latest script version with scenes; `?version=N` reads an older one (ADR 0003) | 200 |
+| `PATCH /projects/{id}/scenes/{scene_id}` | Edit narration, visual_description, on_screen_text, locked. Every scene change makes a new version; 409 while a step runs (ADR 0003) | 200 (new version) |
+| `POST /projects/{id}/scenes/{scene_id}/regenerate` | Regenerate one scene, synchronously. Body: `instruction?` (at most 300 characters). Locked scene: 409 (ADR 0003) | 200 (new version) |
 | `POST /projects/{id}/scenes/reorder` | Body: `scene_ids[]` | 200 |
 | `DELETE /projects/{id}/scenes/{scene_id}` | Delete scene (minimum 3 remain) | 204 |
 | `POST /projects/{id}/voiceover` | Body: `voice_id?` | 202 |
@@ -386,7 +386,8 @@ Base path `/api/v1`. JSON in and out. Errors use `{"error": {"code": "<ERROR_COD
 | `GET /projects/{id}/scenes/{scene_id}/assets` | Up to 6 candidates | 200 |
 | `POST /projects/{id}/scenes/{scene_id}/assets/select` | Body: `asset_id` | 200 |
 | `POST /projects/{id}/render` | Start render | 202 |
-| `GET /projects/{id}/export` | Signed MP4 URL, script Markdown, attribution | 200 |
+| `POST /projects/{id}/retry` | Re-run the failed step of a `FAILED` project (UI-2, ADR 0003) | 202 |
+| `GET /projects/{id}/export` | Signed MP4 URL, script Markdown, attribution. Works once a script exists; video fields are `null` before the render (ADR 0003) | 200 |
 | `GET /health` | Database and storage check | 200 or 503 |
 
 Status response shape:

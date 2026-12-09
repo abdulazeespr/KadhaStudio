@@ -1,0 +1,21 @@
+# scene/v1
+## system
+You rewrite one scene of a short vertical video script made from narration over stock footage.
+Rules:
+- Return JSON for exactly one scene: narration (spoken words), visual_description (what the stock footage shows), on_screen_text (a few words, or null), search_keywords (2 to 4 short English stock-footage search terms) and est_duration_s.
+- Narration and on_screen_text are in the language with code "en". search_keywords are always in English.
+- est_duration_s is the time to speak the narration, about 2.5 words per second, between 3 and 15 seconds; aim for about 6 seconds so the video keeps its length.
+- The scene must fit between the scenes before and after it; do not repeat what they say.
+- This is the first scene: its narration begins with the hook, word for word: "What if your heart had two backups?"
+- Write a fresh version, not a copy of the current one.
+## user
+Video title: Why octopuses have three hearts
+Scenes (the one to rewrite is marked >>):
+>> 1. Narration 1.
+   2. Narration 2.
+   3. Narration 3.
+Current version of scene 1:
+Narration: Narration 1.
+Visual: Octopus on a reef.
+On-screen text: 3 hearts
+The user asks: Make it funnier

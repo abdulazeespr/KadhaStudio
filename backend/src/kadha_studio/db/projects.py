@@ -5,10 +5,10 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kadha_studio.core.domain import ProjectStatus, StepName
+from kadha_studio.core.domain import ProjectStatus, StepName, StepState
 from kadha_studio.core.errors import ErrorCode, KadhaError
 from kadha_studio.core.state_machine import ProjectState
-from kadha_studio.db.models import Project, Scene, Script
+from kadha_studio.db.models import Project, Scene, Script, StepExecution
 
 
 def state_of(project: Project) -> ProjectState:
@@ -59,3 +59,30 @@ async def require_script(session: AsyncSession, project_id: UUID) -> tuple[Scrip
     if script is None:
         raise KadhaError(ErrorCode.INVALID_STATE, "The project has no script yet")
     return script, await scenes_of(session, script.id)
+
+
+async def running_step(session: AsyncSession, project_id: UUID) -> StepName | None:
+    """The step whose latest execution is still running, if any."""
+    rows = await session.execute(
+        select(StepExecution.step, StepExecution.state)
+        .where(StepExecution.project_id == project_id)
+        .order_by(StepExecution.updated_at.desc())
+    )
+    latest: dict[str, str] = {}
+    for step, state in rows:
+        latest.setdefault(step, state)
+    return next(
+        (StepName(step) for step, state in latest.items() if state == StepState.RUNNING.value),
+        None,
+    )
+
+
+async def ensure_editable(session: AsyncSession, project_id: UUID) -> None:
+    """Script edits wait for running steps, which read the script (ADR 0003)."""
+    step = await running_step(session, project_id)
+    if step is not None:
+        raise KadhaError(
+            ErrorCode.INVALID_STATE,
+            f"Wait for the {step.value} step to finish before editing",
+            details={"running_step": step.value},
+        )
