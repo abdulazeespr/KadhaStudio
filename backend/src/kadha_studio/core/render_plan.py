@@ -1,7 +1,4 @@
-"""Input and output of the `Renderer` port (PRD section 14).
-
-Week 1 defines the shape only. The FFmpeg renderer that consumes it arrives in weeks 2 and 6.
-"""
+"""Input and output of the `Renderer` port (PRD section 14)."""
 
 from pydantic import BaseModel, Field
 
@@ -20,8 +17,8 @@ class RenderScene(BaseModel):
 class RenderPlan(BaseModel):
     project_id: str
     script_version: int = Field(ge=1)
-    scenes: list[RenderScene]
-    captions_key: str
+    scenes: list[RenderScene] = Field(min_length=1)
+    captions_key: str | None = None  # ASS captions arrive in week 6
     output_key: str
     thumbnail_key: str | None = None
 

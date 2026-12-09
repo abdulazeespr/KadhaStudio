@@ -133,8 +133,16 @@ class TestFakeStock(StockContract):
     def stock(self) -> StockMediaProvider:
         return FakeStock()
 
-    async def test_video_search_is_empty_until_week_2(self) -> None:
-        assert await FakeStock().search("octopus", kind="video") == []
+    async def test_video_search_returns_the_bundled_clip(self) -> None:
+        stock = FakeStock()
+        (asset,) = await stock.search("octopus", kind="video", max_results=1)
+        assert asset.kind == "video"
+        assert asset.duration_s == 2.0
+        data = await stock.download(asset)
+        assert data[4:8] == b"ftyp"  # an MP4 container
+
+    async def test_videos_can_be_switched_off_for_the_fallback(self) -> None:
+        assert await FakeStock(videos=False).search("octopus", kind="video") == []
 
     async def test_download_is_a_png_of_the_stated_size(self) -> None:
         stock = FakeStock()

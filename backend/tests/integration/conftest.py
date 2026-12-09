@@ -1,33 +1,20 @@
-"""Integration fixtures: real Postgres and MinIO via Testcontainers. Skipped without Docker."""
+"""Integration fixtures: real Postgres (root conftest) and MinIO via Testcontainers.
+
+Skipped without Docker.
+"""
 
 from collections.abc import Iterator
 
 import pytest
 
-docker = pytest.importorskip("docker")
+from tests.conftest import docker_available
 
-
-def _docker_available() -> bool:
-    try:
-        docker.from_env().ping()
-    except Exception:
-        return False
-    return True
-
-
-if not _docker_available():
+if not docker_available():
     pytest.skip("Docker is not available", allow_module_level=True)
 
-from testcontainers.community.minio import MinioContainer  # noqa: E402
-from testcontainers.community.postgres import PostgresContainer  # noqa: E402
+from testcontainers.community.minio import MinioContainer
 
 pytestmark = pytest.mark.integration
-
-
-@pytest.fixture(scope="session")
-def postgres_url() -> Iterator[str]:
-    with PostgresContainer("postgres:17-alpine", driver="asyncpg") as pg:
-        yield pg.get_connection_url()
 
 
 @pytest.fixture(scope="session")
