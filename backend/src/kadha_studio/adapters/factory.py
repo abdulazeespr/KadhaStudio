@@ -2,11 +2,13 @@
 
 from dataclasses import dataclass
 
+import structlog
 from pydantic import SecretStr
 
 from kadha_studio.adapters.elevenlabs_tts import ElevenLabsTts
 from kadha_studio.adapters.fakes import FakeLlm, FakeSearch, FakeStock, FakeStorage, FakeTts
 from kadha_studio.adapters.gemini_llm import GeminiLlm
+from kadha_studio.adapters.missing_key import MissingKeyStock, MissingKeyTts
 from kadha_studio.adapters.pexels_media import PexelsMedia
 from kadha_studio.adapters.s3_storage import S3Storage
 from kadha_studio.adapters.tavily_search import TavilySearch
@@ -18,6 +20,8 @@ from kadha_studio.core.ports import (
     StorageProvider,
     TtsProvider,
 )
+
+log = structlog.get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +52,7 @@ def build_storage(settings: Settings) -> StorageProvider:
 
 
 def _secret(value: SecretStr | None) -> str:
-    return value.get_secret_value() if value else ""
+    return value.get_secret_value().strip() if value else ""
 
 
 def build_providers(settings: Settings) -> Providers:
@@ -60,9 +64,6 @@ def build_providers(settings: Settings) -> Providers:
     keys = {
         "GEMINI_API_KEY": _secret(settings.gemini_api_key),
         "TAVILY_API_KEY": _secret(settings.tavily_api_key),
-        "ELEVENLABS_API_KEY": _secret(settings.elevenlabs_api_key),
-        "ELEVENLABS_VOICE_IDS": ",".join(settings.elevenlabs_voice_ids),
-        "PEXELS_API_KEY": _secret(settings.pexels_api_key),
     }
     missing = [name for name, value in keys.items() if not value]
     if missing:
@@ -76,11 +77,29 @@ def build_providers(settings: Settings) -> Providers:
             thinking_level=settings.gemini_thinking_level,
         ),
         search=TavilySearch(api_key=keys["TAVILY_API_KEY"]),
-        tts=ElevenLabsTts(
-            api_key=keys["ELEVENLABS_API_KEY"],
-            model=settings.elevenlabs_model,
-            fallback_model=settings.elevenlabs_fallback_model,
-        ),
-        stock=PexelsMedia(api_key=keys["PEXELS_API_KEY"]),
+        tts=_tts(settings),
+        stock=_stock(settings),
         storage=storage,
     )
+
+
+def _tts(settings: Settings) -> TtsProvider:
+    """ElevenLabs when its key and voices are set; otherwise voiceover fails clearly."""
+    key = _secret(settings.elevenlabs_api_key)
+    if not key or not settings.elevenlabs_voice_ids:
+        log.warning("provider_key_missing", provider="elevenlabs", step="voiceover")
+        return MissingKeyTts()
+    return ElevenLabsTts(
+        api_key=key,
+        model=settings.elevenlabs_model,
+        fallback_model=settings.elevenlabs_fallback_model,
+    )
+
+
+def _stock(settings: Settings) -> StockMediaProvider:
+    """Pexels when its key is set; otherwise the footage step fails clearly."""
+    key = _secret(settings.pexels_api_key)
+    if not key:
+        log.warning("provider_key_missing", provider="pexels", step="assets")
+        return MissingKeyStock()
+    return PexelsMedia(api_key=key)

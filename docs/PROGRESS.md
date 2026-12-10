@@ -8,7 +8,7 @@ Tracks the PRD section 18 build plan. Each week has a spec in `docs/specs/`. A w
 | 2 | Walking skeleton: fake pipeline renders a placeholder MP4 end to end | `PRJ-1`, `PRJ-2`, `RND-1`, `RND-2` | [week-02](specs/week-02-walking-skeleton.md) | ✅ Done (2026-12-09) |
 | 3 | Real research and script (Tavily, Gemini) | `RES-*`, `SCR-1`–`SCR-4` | [week-03](specs/week-03-research-and-script.md) | ✅ Done (2026-12-09); live check pending keys |
 | 4 | Storyboard editor, script versions, plan export. **v0.1** | `SCR-5`–`SCR-8`, `UI-1`–`UI-3` | [week-04](specs/week-04-storyboard.md) | ✅ Done (2026-12-09), **v0.1** |
-| 5 | Pexels assets, ElevenLabs voiceover per line (ADR 0005) | `AST-*`, `VOX-1`–`VOX-5`, `VOX-7` | [week-05](specs/week-05-assets-and-voiceover.md) | 📝 Spec drafted (2026-12-10) |
+| 5 | Pexels assets, ElevenLabs voiceover per line (ADR 0005) | `AST-*`, `VOX-1`–`VOX-5`, `VOX-7` | [week-05](specs/week-05-assets-and-voiceover.md) | 🚧 In progress: steps 1–4 built; live check paused (no ElevenLabs or Pexels keys yet) |
 | 6 | Remotion renderer, animated captions with speaker colors, and render (ADR 0004, 0005) | `CAP-*` (incl. `CAP-5`), `VOX-6`, `RND-3`–`RND-9` | — | Not started |
 | 7 | Hardening: retries, idempotency, limits, progress UI | `OPS-1`–`OPS-3`, `UI-2`, `NFR-3`, `NFR-5` | — | Not started |
 | 8 | PoC review, demo, README. **v0.2** | `SC-*`, `UI-4`, `EXP-*` | — | Not started |
@@ -27,7 +27,7 @@ Tracks the PRD section 18 build plan. Each week has a spec in `docs/specs/`. A w
 
 ## Open items
 
-- **2026-12-10, week 5 live check (W5-AC15):** `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_IDS` and `PEXELS_API_KEY` are empty in the root `.env`. Set them, then run `uv run pytest --live -s -k "ElevenLabs or Pexels"` and record the `eleven_v4` result in ADR 0006 §5. Note: `.env` has Windows (CRLF) line endings.
+- **2026-12-10, ElevenLabs and Pexels keys: paused by the owner** (keys not available yet). Blocked until then: the live check (W5-AC15, including the `eleven_v4` timings result for ADR 0006 §5) and the real-mode run (W5-AC16). Real mode still runs research and script with only the Gemini and Tavily keys; voiceover and footage fail with a clear `PROVIDER_REJECTED` message until the keys are set. Use `PROVIDER_MODE=fake` for the full pipeline. When the keys arrive: set `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_IDS` and `PEXELS_API_KEY` in the root `.env`, then run `uv run pytest --live -s -k "ElevenLabs or Pexels"`. Note: `.env` has Windows (CRLF) line endings.
 - **2026-12-09, W3-AC14 live check:** keys in the root `.env`. `uv run pytest --live` passed for Gemini (all 3 schemas) and Tavily. A real Compose run produced good hooks and a 7-scene, 42.8 s script for a 45 s target. Research synthesis timed out (504 after 81 s, then 503) at the default thinking level; with `GEMINI_THINKING_LEVEL=low` the same call took 8.5 s (ADR 0002 1a).
 - **Free-tier limit found:** `gemini-4-hydrogen` allows **20 requests per day** per project (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`). One video needs about 4-8 LLM calls (more with retries), so about 2-4 videos a day. `DAILY_LLM_CALL_LIMIT` defaults to 200, far above this. Decide: another model, billing, or a lower limit.
 - Re-run research through Compose in real mode after the daily quota resets, to confirm the `low` thinking fix end to end.

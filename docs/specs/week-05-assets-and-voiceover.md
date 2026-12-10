@@ -78,7 +78,7 @@ No new dependency: both adapters use `httpx`, which is already a dependency.
 
 ### 3.6 Configuration
 
-- `PROVIDER_MODE=real` now also needs `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_IDS` and `PEXELS_API_KEY`. The factory names any missing key, as it does for Gemini and Tavily.
+- `PROVIDER_MODE=real` needs the Gemini and Tavily keys to start. Without `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_IDS`, or without `PEXELS_API_KEY`, it still starts, and the voiceover or footage step fails with a clear, non-retryable `PROVIDER_REJECTED` message (changed 2026-12-10, keys not available yet).
 - `.env.example` documents the new keys. No new settings beyond PRD section 15.
 
 ## 4. Out of scope for week 5

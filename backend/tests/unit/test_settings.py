@@ -5,10 +5,12 @@ from kadha_studio.adapters.elevenlabs_tts import ElevenLabsTts
 from kadha_studio.adapters.factory import build_providers, build_storage
 from kadha_studio.adapters.fakes import FakeLlm, FakeStorage
 from kadha_studio.adapters.gemini_llm import GeminiLlm
+from kadha_studio.adapters.missing_key import MissingKeyStock, MissingKeyTts
 from kadha_studio.adapters.pexels_media import PexelsMedia
 from kadha_studio.adapters.s3_storage import S3Storage
 from kadha_studio.adapters.tavily_search import TavilySearch
 from kadha_studio.config.settings import ProviderMode, Settings
+from kadha_studio.core.errors import ErrorCode, KadhaError
 
 
 def test_defaults_match_prd_section_15() -> None:
@@ -55,14 +57,8 @@ def test_fake_mode_wires_fakes() -> None:
     assert isinstance(providers.llm, FakeLlm)
 
 
-def test_real_mode_needs_every_provider_key() -> None:
-    with pytest.raises(
-        ValueError,
-        match=(
-            "GEMINI_API_KEY, TAVILY_API_KEY, ELEVENLABS_API_KEY, ELEVENLABS_VOICE_IDS, "
-            "PEXELS_API_KEY"
-        ),
-    ):
+def test_real_mode_needs_gemini_and_tavily_keys() -> None:
+    with pytest.raises(ValueError, match="GEMINI_API_KEY, TAVILY_API_KEY"):
         build_providers(Settings(_env_file=None, provider_mode=ProviderMode.REAL))
 
 
@@ -82,3 +78,27 @@ def test_real_mode_wires_the_real_adapters() -> None:
     assert isinstance(providers.search, TavilySearch)
     assert isinstance(providers.tts, ElevenLabsTts)
     assert isinstance(providers.stock, PexelsMedia)
+
+
+async def test_real_mode_without_voice_or_footage_keys_fails_only_those_steps() -> None:
+    providers = build_providers(
+        Settings(
+            _env_file=None,
+            provider_mode=ProviderMode.REAL,
+            gemini_api_key="g-test",
+            tavily_api_key="t-test",
+            elevenlabs_api_key="",
+            pexels_api_key="  ",
+        )
+    )
+    assert isinstance(providers.llm, GeminiLlm)
+    assert isinstance(providers.tts, MissingKeyTts)
+    assert isinstance(providers.stock, MissingKeyStock)
+    with pytest.raises(KadhaError) as caught:
+        await providers.tts.synthesize(text="hi", language="en", voice_id="v")
+    assert caught.value.code is ErrorCode.PROVIDER_REJECTED
+    assert not caught.value.retryable
+    assert "ELEVENLABS_API_KEY" in caught.value.message
+    with pytest.raises(KadhaError) as caught:
+        await providers.stock.search("octopus", kind="video")
+    assert "PEXELS_API_KEY" in caught.value.message

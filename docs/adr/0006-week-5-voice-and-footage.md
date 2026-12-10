@@ -31,5 +31,5 @@ Pending. At the time of writing, `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_IDS` an
 ## Consequences
 
 - PRD section 9.4 lists `PROVIDER_REJECTED`; section 12 shows `SpeechResult.model`.
-- `PROVIDER_MODE=real` now needs `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_IDS` and `PEXELS_API_KEY` as well as the Gemini and Tavily keys; the factory names any that are missing.
+- `PROVIDER_MODE=real` needs the Gemini and Tavily keys to start. A missing ElevenLabs or Pexels key fails only the voiceover or footage step, with `PROVIDER_REJECTED` and a message naming the key.
 - Rejected: the vendor SDKs (new dependencies for one endpoint each), and treating a bad key as `PROVIDER_UNAVAILABLE` (retried for nothing).
