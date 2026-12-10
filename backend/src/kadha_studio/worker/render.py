@@ -14,11 +14,13 @@ from kadha_studio.core.domain import AssetKind, StepName, StepState
 from kadha_studio.core.errors import ErrorCode, KadhaError
 from kadha_studio.core.idempotency import OutputRef
 from kadha_studio.core.ports import StorageProvider
-from kadha_studio.core.render_plan import RenderPlan, RenderScene
+from kadha_studio.core.render_plan import AudioPart, RenderPlan, RenderScene
 from kadha_studio.core.timing import scene_duration
-from kadha_studio.db.models import Asset, RenderJob, Voiceover
+from kadha_studio.core.voice import LineAudio, assemble_scene, audio_parts
+from kadha_studio.db.models import Asset, RenderJob
 from kadha_studio.db.projects import require_script
 from kadha_studio.db.step_runner import check_can_run, run_project_step
+from kadha_studio.db.voiceovers import scene_voice_lines
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,16 +36,19 @@ async def build_plan(sessions: async_sessionmaker[AsyncSession], project_id: UUI
         script, scenes = await require_script(session, project_id)
         planned: list[RenderScene] = []
         for scene in scenes:
-            voice = await session.scalar(
-                select(Voiceover)
-                .where(Voiceover.scene_id == scene.id)
-                .order_by(Voiceover.created_at.desc())
-                .limit(1)
-            )
-            if voice is None:
+            voices = await scene_voice_lines(session, scene)
+            if voices is None:
                 raise KadhaError(
                     ErrorCode.INVALID_STATE, f"Scene {scene.position} has no voiceover"
                 )
+            lines = [
+                (
+                    v.storage_key,
+                    LineAudio(speaker=v.speaker, duration_s=v.duration_s, word_timings=[]),
+                )
+                for v in voices
+            ]
+            duration = scene_duration(assemble_scene([line for _, line in lines]).duration_s)
             asset = await session.scalar(
                 select(Asset)
                 .where(Asset.scene_id == scene.id, Asset.is_selected.is_(True))
@@ -54,8 +59,8 @@ async def build_plan(sessions: async_sessionmaker[AsyncSession], project_id: UUI
             planned.append(
                 RenderScene(
                     position=scene.position,
-                    duration_s=scene_duration(voice.duration_s),
-                    audio_key=voice.storage_key,
+                    duration_s=duration,
+                    audio=[AudioPart(key=k, duration_s=d) for k, d in audio_parts(lines, duration)],
                     asset_key=asset.storage_key if usable and asset else None,
                     asset_kind=AssetKind(asset.kind) if usable and asset else None,
                     on_screen_text=scene.on_screen_text,
@@ -87,7 +92,10 @@ async def run_render(
     plan = await build_plan(sessions, project_id)
     inputs = {
         "script_version": plan.script_version,
-        "scenes": [(s.position, s.audio_key, s.asset_key, s.duration_s) for s in plan.scenes],
+        "scenes": [
+            (s.position, [(a.key, a.duration_s) for a in s.audio], s.asset_key, s.duration_s)
+            for s in plan.scenes
+        ],
     }
 
     async def handler() -> OutputRef:

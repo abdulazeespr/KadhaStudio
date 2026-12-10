@@ -62,8 +62,9 @@ class FfmpegRenderer:
             voices: list[tuple[Path, float]] = []
             scenes = sorted(plan.scenes, key=lambda s: s.position)
             for index, scene in enumerate(scenes):
-                voice = await self._fetch(scene.audio_key, work / f"voice_{index}")
-                voices.append((voice, scene.duration_s))
+                for part_index, part in enumerate(scene.audio):
+                    target = work / f"voice_{index}_{part_index}"
+                    voices.append((await self._fetch(part.key, target), part.duration_s))
                 source = (
                     await self._fetch(scene.asset_key, work / f"asset_{index}")
                     if scene.asset_key

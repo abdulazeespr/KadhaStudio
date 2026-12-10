@@ -1,7 +1,15 @@
 """Scene voice assembly (W5-AC8, VOX-7)."""
 
+import pytest
+
 from kadha_studio.core.ports import WordTiming
-from kadha_studio.core.voice import LINE_GAP_S, LineAudio, assemble_scene, even_timings
+from kadha_studio.core.voice import (
+    LINE_GAP_S,
+    LineAudio,
+    assemble_scene,
+    audio_parts,
+    even_timings,
+)
 
 
 def line(speaker: str, duration: float, *words: tuple[str, float, float]) -> LineAudio:
@@ -51,3 +59,19 @@ def test_even_timings_spread_words_over_the_duration() -> None:
     ]
     assert even_timings("   ", 2.0) == []
     assert even_timings("word", 0.0) == []
+
+
+def test_audio_parts_place_each_line_at_its_start() -> None:
+    """The voice track agrees with the word timings: line 2 starts at 1.2 + 0.15 s."""
+    parts = audio_parts(
+        [("a.mp3", line("narrator", 1.2)), ("b.mp3", line("c1", 0.8))], scene_duration_s=2.4
+    )
+    assert parts == [("a.mp3", 1.35), ("b.mp3", 1.05)]
+    assert sum(length for _, length in parts) == pytest.approx(2.4)
+
+
+def test_one_line_fills_the_scene() -> None:
+    assert audio_parts([("a.mp3", line("narrator", 2.0))], scene_duration_s=2.25) == [
+        ("a.mp3", 2.25)
+    ]
+    assert audio_parts([], scene_duration_s=2.0) == []

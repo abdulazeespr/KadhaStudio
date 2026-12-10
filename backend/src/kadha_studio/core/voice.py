@@ -99,3 +99,23 @@ def voice_text_hash(text: str, language: str, requested_model: str) -> str:
     still found on the next run and the rejected model is not tried again.
     """
     return input_hash({"text": text, "language": language, "model": requested_model})
+
+
+def audio_parts(
+    lines: Sequence[tuple[str, LineAudio]], scene_duration_s: float, gap_s: float = LINE_GAP_S
+) -> list[tuple[str, float]]:
+    """A scene's voice track as consecutive (storage key, length) parts (VOX-7).
+
+    Each line runs until the next line starts (its audio plus the gap); the last line runs to
+    the end of the scene. Padding or trimming every part to its length places each line where
+    `assemble_scene` says it starts, so the audio and the word timings agree.
+    """
+    if not lines:
+        return []
+    placed = assemble_scene([line for _, line in lines], gap_s).lines
+    starts = [p.start_s for p in placed] + [max(scene_duration_s, placed[-1].start_s)]
+    return [
+        (key, round(starts[i + 1] - starts[i], 3))
+        for i, (key, _) in enumerate(lines)
+        if starts[i + 1] - starts[i] > 0
+    ]

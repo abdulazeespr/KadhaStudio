@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
+import { FootagePicker } from "./footage-picker";
 import { Button, Hint, type PanelProps, Section } from "./ui";
 
 type Export = components["schemas"]["ExportOut"];
+type Voice = components["schemas"]["VoiceOut"];
 
 const RANK: Record<string, number> = { DRAFT: 0, RESEARCHED: 1, SCRIPTED: 2, VOICED: 3, ASSEMBLED: 4, RENDERED: 5 };
 
@@ -18,18 +20,38 @@ function stepState(data: PanelProps["data"], name: string) {
 }
 
 /** Wizard step 4: voiceover and stock footage for every scene. */
-export function VoiceFootagePanel({ id, data, busy, locked, act }: PanelProps) {
+export function VoiceFootagePanel(props: PanelProps) {
+  const { id, data, busy, locked, act } = props;
   const path = { path: { project_id: id } };
   const status = data.status.status;
   const voice = stepState(data, "voiceover");
   const assets = stepState(data, "assets");
+  const voices = useVoices();
+  const [voiceId, setVoiceId] = useState<string>("");
+  const chosen = voiceId || voices.find((v) => v.is_default)?.id || "";
   return (
     <Section title="Voice and footage">
       {!reached(status, "SCRIPTED") && <Hint>Write the script first.</Hint>}
       <div className="flex flex-wrap items-center gap-3">
+        <label className="text-xs text-neutral-700">
+          Voice{" "}
+          <select
+            value={chosen}
+            onChange={(e) => setVoiceId(e.target.value)}
+            disabled={busy || locked || voices.length === 0}
+            className="rounded border border-neutral-300 bg-white px-1 py-0.5 text-xs"
+          >
+            {voices.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.id}
+                {v.is_default ? " (default)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
         <Button
           disabled={busy || locked || !reached(status, "SCRIPTED")}
-          onClick={() => act(() => api.POST("/api/v1/projects/{project_id}/voiceover", { params: path, body: {} }))}
+          onClick={() => act(() => api.POST("/api/v1/projects/{project_id}/voiceover", { params: path, body: chosen ? { voice_id: chosen } : {} }))}
         >
           Make voiceover
         </Button>
@@ -44,7 +66,7 @@ export function VoiceFootagePanel({ id, data, busy, locked, act }: PanelProps) {
         </Button>
         <span className="text-xs text-neutral-600">footage: {assets?.state}</span>
       </div>
-      <Hint>Real voices (ElevenLabs) and footage (Pexels) arrive in week 5; until then these steps use the fakes.</Hint>
+      {reached(status, "ASSEMBLED") && <FootagePicker {...props} />}
     </Section>
   );
 }
@@ -157,4 +179,20 @@ export function ExportPanel({ id, data }: PanelProps) {
       )}
     </Section>
   );
+}
+
+/** The configured voices (VOX-4); the first is the default. */
+function useVoices(): Voice[] {
+  const [voices, setVoices] = useState<Voice[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .GET("/api/v1/voices")
+      .then(({ data }) => !cancelled && data && setVoices(data))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return voices;
 }

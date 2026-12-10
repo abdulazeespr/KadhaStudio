@@ -9,7 +9,7 @@ from kadha_studio.adapters.fakes import FakeStorage
 from kadha_studio.adapters.ffmpeg import FfmpegRenderer
 from kadha_studio.adapters.ffmpeg.runner import STDERR_TAIL_BYTES, run_ffmpeg
 from kadha_studio.core.errors import ErrorCode, KadhaError
-from kadha_studio.core.render_plan import RenderPlan, RenderScene
+from kadha_studio.core.render_plan import AudioPart, RenderPlan, RenderScene
 
 PY = sys.executable
 
@@ -44,7 +44,11 @@ async def test_missing_binary_is_a_render_failure() -> None:
 
 async def test_renderer_rejects_plans_over_the_maximum(tmp_path: Path) -> None:
     scene = RenderScene(
-        position=0, duration_s=50, audio_key="a.wav", asset_key=None, asset_kind=None
+        position=0,
+        duration_s=50,
+        audio=[AudioPart(key="a.wav", duration_s=50)],
+        asset_key=None,
+        asset_kind=None,
     )
     plan = RenderPlan(project_id="p", script_version=1, scenes=[scene, scene], output_key="o.mp4")
     renderer = FfmpegRenderer(FakeStorage(tmp_path), max_seconds=90)
