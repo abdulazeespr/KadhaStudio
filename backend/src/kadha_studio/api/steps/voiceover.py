@@ -38,11 +38,16 @@ class LineJob:
     text_hash: str
 
 
+def voice_ids(container: Container) -> list[str]:
+    """Voices that POST /voiceover accepts, as GET /voices lists them; first is default."""
+    return container.settings.elevenlabs_voice_ids or [FAKE_VOICE_ID]
+
+
 def _voice_id(container: Container, requested: str | None) -> str:
-    configured = container.settings.elevenlabs_voice_ids
+    configured = voice_ids(container)
     if requested is None:
-        return container.settings.default_voice_id or FAKE_VOICE_ID
-    if configured and requested not in configured:
+        return configured[0]
+    if requested not in configured:
         raise KadhaError(
             ErrorCode.VALIDATION_ERROR,
             f"Unknown voice id {requested!r}",

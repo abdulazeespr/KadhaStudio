@@ -167,6 +167,9 @@ def test_unknown_voice_is_422_and_voices_lists_the_default(
 
 def test_fake_mode_lists_the_fake_voice(harness: Harness) -> None:
     assert harness.client.get("/api/v1/voices").json() == [{"id": "fake-voice", "is_default": True}]
+    pid = scripted(harness)
+    assert voice(harness, pid, voice_id="nope").status_code == 422
+    assert tts_calls(harness) == []
 
 
 class NoTimingsTts(FakeTts):
