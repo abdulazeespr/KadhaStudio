@@ -236,6 +236,48 @@ export interface paths {
         patch: operations["editScene"];
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/scenes/{scene_id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Scene Assets
+         * @description Up to 6 candidates, best fit first.
+         */
+        get: operations["listSceneAssets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/scenes/{scene_id}/assets/select": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Select Scene Asset
+         * @description Make `asset_id` the scene's only selected asset and download it if needed.
+         *
+         *     409 while a step runs. A rendered project goes back to `ASSEMBLED`.
+         */
+        post: operations["selectSceneAsset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/scenes/{scene_id}/regenerate": {
         parameters: {
             query?: never;
@@ -377,6 +419,47 @@ export interface components {
              */
             project_id: string;
             step: components["schemas"]["StepName"];
+        };
+        /**
+         * AssetOut
+         * @description A footage candidate for a scene (AST-2).
+         */
+        AssetOut: {
+            /** Author */
+            author: string;
+            /** Downloaded */
+            downloaded: boolean;
+            /** Duration S */
+            duration_s: number | null;
+            /** Height */
+            height: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Selected */
+            is_selected: boolean;
+            /** Kind */
+            kind: string;
+            /** Page Url */
+            page_url: string;
+            /** Provider */
+            provider: string;
+            /** Rank */
+            rank: number;
+            /** Source Url */
+            source_url: string;
+            /** Width */
+            width: number;
+        };
+        /** AssetSelect */
+        AssetSelect: {
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
         };
         /** Attribution */
         Attribution: {
@@ -1257,6 +1340,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScriptOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listSceneAssets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    selectSceneAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                scene_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetSelect"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetOut"][];
                 };
             };
             /** @description Validation Error */

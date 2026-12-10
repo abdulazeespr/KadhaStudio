@@ -1,5 +1,7 @@
 """W1-AC6: the state machine table in spec W1 section 3.2."""
 
+from dataclasses import replace
+
 import pytest
 
 from kadha_studio.core.domain import ProjectStatus as S
@@ -7,6 +9,7 @@ from kadha_studio.core.domain import StepName as Step
 from kadha_studio.core.errors import ErrorCode, KadhaError
 from kadha_studio.core.state_machine import (
     ProjectState,
+    asset_selected,
     can_run,
     retry,
     script_edited,
@@ -142,3 +145,21 @@ def test_script_edit_clears_a_later_step_failure(failed: Step, after: S) -> None
     if after is S.SCRIPTED:
         assert edited.error_code is None
         assert edited.failed_step is None
+
+
+# --- asset_selected (spec W5 3.4.4) ----------------------------------------------------------
+
+
+def test_asset_selected_moves_rendered_back_to_assembled() -> None:
+    assert asset_selected(ProjectState(status=S.RENDERED)) == ProjectState(status=S.ASSEMBLED)
+    failed_render = ProjectState(
+        status=S.FAILED,
+        failed_step=Step.RENDER,
+        error_code=ErrorCode.RENDER_FAILED,
+        error_message="x",
+    )
+    assert asset_selected(failed_render) == ProjectState(status=S.ASSEMBLED)
+    for status in (S.ASSEMBLED, S.VOICED, S.SCRIPTED):
+        assert asset_selected(ProjectState(status=status)) == ProjectState(status=status)
+    failed_voice = replace(failed_render, failed_step=Step.VOICEOVER)
+    assert asset_selected(failed_voice) == failed_voice

@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from kadha_studio.adapters.factory import Providers, build_providers, build_storage
-from kadha_studio.api import health, projects, storyboard, voices
+from kadha_studio.api import assets, health, projects, storyboard, voices
 from kadha_studio.api.container import Container
 from kadha_studio.api.errors import install_error_handlers
 from kadha_studio.api.events import EventSender, InngestEventSender
@@ -90,6 +90,7 @@ def create_app(
     app.include_router(projects.router, prefix=API_PREFIX)
     app.include_router(storyboard.router, prefix=API_PREFIX)
     app.include_router(voices.router, prefix=API_PREFIX)
+    app.include_router(assets.router, prefix=API_PREFIX)
 
     def container() -> Container:
         current: Container | None = app.state.container

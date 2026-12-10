@@ -105,3 +105,16 @@ def script_edited(state: ProjectState) -> ProjectState:
     if rank(state.status) > rank(ProjectStatus.SCRIPTED):
         return ProjectState(status=ProjectStatus.SCRIPTED)
     return state
+
+
+def asset_selected(state: ProjectState) -> ProjectState:
+    """Swapping a scene's footage changes the render input (AST-2, spec W5 3.4.4).
+
+    A rendered video is out of date, so `RENDERED` goes back to `ASSEMBLED`. A failed render
+    is cleared the same way, since the swap may be the fix. Other states stay.
+    """
+    if state.status is ProjectStatus.RENDERED:
+        return ProjectState(status=ProjectStatus.ASSEMBLED)
+    if state.status is ProjectStatus.FAILED and state.failed_step is StepName.RENDER:
+        return ProjectState(status=ProjectStatus.ASSEMBLED)
+    return state

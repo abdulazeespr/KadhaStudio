@@ -217,6 +217,27 @@ class VoiceOut(BaseModel):
     is_default: bool
 
 
+class AssetOut(BaseModel):
+    """A footage candidate for a scene (AST-2)."""
+
+    id: UUID
+    rank: int
+    kind: str
+    provider: str
+    source_url: str
+    width: int
+    height: int
+    duration_s: float | None
+    author: str
+    page_url: str
+    is_selected: bool
+    downloaded: bool
+
+
+class AssetSelect(BaseModel):
+    asset_id: UUID
+
+
 class Attribution(BaseModel):
     scene_position: int
     author: str
