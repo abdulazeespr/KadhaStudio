@@ -1,0 +1,42 @@
+[
+  {
+    "word": "Hello,",
+    "start_s": 0.1,
+    "end_s": 0.4
+  },
+  {
+    "word": "world!",
+    "start_s": 0.5,
+    "end_s": 0.8
+  },
+  {
+    "word": "It's",
+    "start_s": 0.85,
+    "end_s": 1.05
+  },
+  {
+    "word": "3",
+    "start_s": 1.1,
+    "end_s": 1.15
+  },
+  {
+    "word": "o'clock",
+    "start_s": 1.2,
+    "end_s": 1.55
+  },
+  {
+    "word": "—",
+    "start_s": 1.6,
+    "end_s": 1.65
+  },
+  {
+    "word": "see?",
+    "start_s": 1.7,
+    "end_s": 1.9
+  },
+  {
+    "word": "🙂",
+    "start_s": 1.95,
+    "end_s": 2.0
+  }
+]
