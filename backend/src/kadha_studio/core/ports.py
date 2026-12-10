@@ -37,6 +37,7 @@ class SpeechResult(BaseModel):
     duration_s: float
     word_timings: list[WordTiming]  # may be empty; caller estimates (VOX-6)
     characters_used: int
+    model: str  # the model actually used, after any fallback (VOX-5, ADR 0006)
 
 
 class TtsProvider(Protocol):

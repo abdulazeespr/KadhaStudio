@@ -15,6 +15,8 @@ class ErrorCode(StrEnum):
     # Added by ADR 0001.
     INVALID_STATE = "INVALID_STATE"
     NOT_FOUND = "NOT_FOUND"
+    # Added by ADR 0006: the provider refused the request (bad key, plan, input). Not retried.
+    PROVIDER_REJECTED = "PROVIDER_REJECTED"
 
 
 RETRYABLE_CODES: frozenset[ErrorCode] = frozenset(

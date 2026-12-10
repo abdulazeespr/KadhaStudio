@@ -27,6 +27,7 @@ Tracks the PRD section 18 build plan. Each week has a spec in `docs/specs/`. A w
 
 ## Open items
 
+- **2026-12-10, week 5 live check (W5-AC15):** `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_IDS` and `PEXELS_API_KEY` are empty in the root `.env`. Set them, then run `uv run pytest --live -s -k "ElevenLabs or Pexels"` and record the `eleven_v4` result in ADR 0006 §5. Note: `.env` has Windows (CRLF) line endings.
 - **2026-12-09, W3-AC14 live check:** keys in the root `.env`. `uv run pytest --live` passed for Gemini (all 3 schemas) and Tavily. A real Compose run produced good hooks and a 7-scene, 42.8 s script for a 45 s target. Research synthesis timed out (504 after 81 s, then 503) at the default thinking level; with `GEMINI_THINKING_LEVEL=low` the same call took 8.5 s (ADR 0002 1a).
 - **Free-tier limit found:** `gemini-4-hydrogen` allows **20 requests per day** per project (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`). One video needs about 4-8 LLM calls (more with retries), so about 2-4 videos a day. `DAILY_LLM_CALL_LIMIT` defaults to 200, far above this. Decide: another model, billing, or a lower limit.
 - Re-run research through Compose in real mode after the daily quota resets, to confirm the `low` thinking fix end to end.

@@ -41,4 +41,5 @@ class FakeTts:
             duration_s=duration,
             word_timings=timings,
             characters_used=len(text),
+            model=model or "fake",
         )

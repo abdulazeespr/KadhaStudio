@@ -2,9 +2,12 @@
 
 from dataclasses import dataclass
 
+from pydantic import SecretStr
+
+from kadha_studio.adapters.elevenlabs_tts import ElevenLabsTts
 from kadha_studio.adapters.fakes import FakeLlm, FakeSearch, FakeStock, FakeStorage, FakeTts
 from kadha_studio.adapters.gemini_llm import GeminiLlm
-from kadha_studio.adapters.not_ready import NotReadyStock, NotReadyTts
+from kadha_studio.adapters.pexels_media import PexelsMedia
 from kadha_studio.adapters.s3_storage import S3Storage
 from kadha_studio.adapters.tavily_search import TavilySearch
 from kadha_studio.config.settings import ProviderMode, Settings
@@ -44,31 +47,40 @@ def build_storage(settings: Settings) -> StorageProvider:
     return FakeStorage(settings.local_storage_dir)
 
 
+def _secret(value: SecretStr | None) -> str:
+    return value.get_secret_value() if value else ""
+
+
 def build_providers(settings: Settings) -> Providers:
     storage = build_storage(settings)
     if settings.provider_mode is ProviderMode.FAKE:
         return Providers(
             llm=FakeLlm(), search=FakeSearch(), tts=FakeTts(), stock=FakeStock(), storage=storage
         )
-    gemini_key = settings.gemini_api_key.get_secret_value() if settings.gemini_api_key else ""
-    tavily_key = settings.tavily_api_key.get_secret_value() if settings.tavily_api_key else ""
-    missing = [
-        name
-        for name, value in (("GEMINI_API_KEY", gemini_key), ("TAVILY_API_KEY", tavily_key))
-        if not value
-    ]
+    keys = {
+        "GEMINI_API_KEY": _secret(settings.gemini_api_key),
+        "TAVILY_API_KEY": _secret(settings.tavily_api_key),
+        "ELEVENLABS_API_KEY": _secret(settings.elevenlabs_api_key),
+        "ELEVENLABS_VOICE_IDS": ",".join(settings.elevenlabs_voice_ids),
+        "PEXELS_API_KEY": _secret(settings.pexels_api_key),
+    }
+    missing = [name for name, value in keys.items() if not value]
     if missing:
         raise ValueError(
             f"PROVIDER_MODE=real needs {', '.join(missing)}. Set it, or use PROVIDER_MODE=fake."
         )
     return Providers(
         llm=GeminiLlm(
-            api_key=gemini_key,
+            api_key=keys["GEMINI_API_KEY"],
             model=settings.gemini_model,
             thinking_level=settings.gemini_thinking_level,
         ),
-        search=TavilySearch(api_key=tavily_key),
-        tts=NotReadyTts(),  # ElevenLabs: week 5
-        stock=NotReadyStock(),  # Pexels: week 5
+        search=TavilySearch(api_key=keys["TAVILY_API_KEY"]),
+        tts=ElevenLabsTts(
+            api_key=keys["ELEVENLABS_API_KEY"],
+            model=settings.elevenlabs_model,
+            fallback_model=settings.elevenlabs_fallback_model,
+        ),
+        stock=PexelsMedia(api_key=keys["PEXELS_API_KEY"]),
         storage=storage,
     )

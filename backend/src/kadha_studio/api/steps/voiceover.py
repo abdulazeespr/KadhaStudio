@@ -65,7 +65,7 @@ async def prepare(
                     line_index=line_index,
                     speaker=speaker,
                     provider=container.tts_provider_name,
-                    model=model,
+                    model=speech.model,
                     voice_id=voice_id,
                     text_hash=hashlib.sha256(text.encode("utf-8")).hexdigest(),
                     storage_key=key,

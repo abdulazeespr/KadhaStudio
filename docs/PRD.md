@@ -1,6 +1,8 @@
 # Kadha Studio: Product Requirements Document
 
-**Version:** 2.0 | **Status:** Approved for build | **License:** MIT (open source; the Remotion renderer has its own license, see section 20) | **Last updated:** 2026-12-09
+**Version:** 2.1 | **Status:** Approved for build | **License:** MIT (open source; the Remotion renderer has its own license, see section 20) | **Last updated:** 2026-12-10
+
+> **Change in 2.1 (ADR 0006):** Week 5 details: `SpeechResult` reports the model actually used, and a new non-retryable error code `PROVIDER_REJECTED` covers provider refusals such as a bad key.
 
 > **Change in 2.0 (ADR 0005):** Adds **Story mode**. A Story is a series of 1-3 episodes of 30-90 seconds each. The owner gives plain-text context, a research agent builds a sourced brief, and the AI proposes characters (look, reference image, voice) and an episode plan. Each episode has dialogue tagged by speaker, AI-generated scene images kept consistent with the character references, multi-voice voiceover and speaker-colored captions. Each episode continues from a "story so far" memory. Single videos (the v1.1 flow) stay unchanged. Story mode is English only for now.
 
@@ -298,6 +300,7 @@ Each step function uses `step.run` blocks, records a `StepExecution`, and update
 | `ASSET_NOT_FOUND` | No | Handled by fallback `AST-5`; only raised if the fallback fails. |
 | `RENDER_FAILED` | Yes (once) | Remotion or FFmpeg exited non-zero or timed out. Last 4 KB of stderr stored. |
 | `VALIDATION_ERROR` | No | Bad API input. HTTP 422. |
+| `PROVIDER_REJECTED` | No | The provider refused the request: bad key, model not on the plan, or rejected input. HTTP 502 (ADR 0006). |
 
 Non-retryable failures raise Inngest's `NonRetriableError`.
 
@@ -590,6 +593,7 @@ class SpeechResult(BaseModel):
     duration_s: float
     word_timings: list[WordTiming]   # may be empty; caller estimates (VOX-6)
     characters_used: int
+    model: str                       # the model actually used, after any fallback (ADR 0006)
 
 class TtsProvider(Protocol):
     async def synthesize(self, *, text: str, language: str, voice_id: str,
