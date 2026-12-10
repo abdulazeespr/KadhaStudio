@@ -500,6 +500,7 @@ Base path `/api/v1`. JSON in and out. Errors use `{"error": {"code": "<ERROR_COD
 | `POST /projects/{id}/scenes/reorder` | Body: `scene_ids[]` | 200 |
 | `DELETE /projects/{id}/scenes/{scene_id}` | Delete scene (minimum 3 remain) | 204 |
 | `POST /projects/{id}/voiceover` | Body: `voice_id?` | 202 |
+| `GET /voices` | Configured voice ids (`ELEVENLABS_VOICE_IDS`), first one marked default (VOX-4, spec W5) | 200 |
 | `POST /projects/{id}/assets/search` | Find footage for all scenes | 202 |
 | `GET /projects/{id}/scenes/{scene_id}/assets` | Up to 6 candidates | 200 |
 | `POST /projects/{id}/scenes/{scene_id}/assets/select` | Body: `asset_id` | 200 |

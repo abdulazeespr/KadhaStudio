@@ -1137,6 +1137,24 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VoiceOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "is_default"
+        ],
+        "title": "VoiceOut",
+        "type": "object"
+      },
       "VoiceoverRequest": {
         "properties": {
           "voice_id": {
@@ -2190,6 +2208,32 @@
         "summary": "Start Voiceover",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/voices": {
+      "get": {
+        "description": "`ELEVENLABS_VOICE_IDS` in order; the first is the default.",
+        "operationId": "listVoices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VoiceOut"
+                  },
+                  "title": "Response Listvoices",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Voices",
+        "tags": [
+          "voices"
         ]
       }
     }

@@ -83,12 +83,20 @@ def _light_handler(container: Container, step: StepName) -> Handler:
 
 @contextmanager
 def api_harness(
-    database_url: str, storage_dir: Path, *, providers: Providers | None = None
+    database_url: str,
+    storage_dir: Path,
+    *,
+    providers: Providers | None = None,
+    **settings_overrides: Any,
 ) -> Iterator[Harness]:
+    # Tests share one database, so usage from other tests counts towards today's limits.
+    # The limit is high unless a test sets its own.
+    values: dict[str, Any] = {"daily_tts_character_limit": 10_000_000} | settings_overrides
     settings = Settings(
         _env_file=None,  # type: ignore[call-arg]
         database_url=database_url,
         local_storage_dir=storage_dir,
+        **values,
     )
     providers = providers or fake_providers(storage_dir)
     events = InlineEvents()

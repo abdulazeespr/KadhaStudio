@@ -9,6 +9,7 @@ from collections.abc import Sequence
 
 from pydantic import BaseModel, ConfigDict
 
+from kadha_studio.core.hashing import input_hash
 from kadha_studio.core.ports import WordTiming
 
 LINE_GAP_S = 0.15
@@ -89,3 +90,12 @@ def even_timings(text: str, duration_s: float) -> list[WordTiming]:
         WordTiming(word=w, start_s=round(i * step, 3), end_s=round((i + 1) * step, 3))
         for i, w in enumerate(words)
     ]
+
+
+def voice_text_hash(text: str, language: str, requested_model: str) -> str:
+    """Cache key part for one line (VOX-2, spec W5 3.2.3).
+
+    Uses the requested model, not the one used after a fallback, so a fallen-back line is
+    still found on the next run and the rejected model is not tried again.
+    """
+    return input_hash({"text": text, "language": language, "model": requested_model})

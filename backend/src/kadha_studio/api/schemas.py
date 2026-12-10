@@ -212,6 +212,11 @@ class VoiceoverRequest(BaseModel):
     voice_id: str | None = Field(default=None, max_length=128)
 
 
+class VoiceOut(BaseModel):
+    id: str
+    is_default: bool
+
+
 class Attribution(BaseModel):
     scene_position: int
     author: str
