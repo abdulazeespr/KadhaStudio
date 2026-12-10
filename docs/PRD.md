@@ -500,7 +500,7 @@ Base path `/api/v1`. JSON in and out. Errors use `{"error": {"code": "<ERROR_COD
 | `POST /projects/{id}/scenes/reorder` | Body: `scene_ids[]` | 200 |
 | `DELETE /projects/{id}/scenes/{scene_id}` | Delete scene (minimum 3 remain) | 204 |
 | `POST /projects/{id}/voiceover` | Body: `voice_id?` | 202 |
-| `GET /voices` | Configured voice ids (`ELEVENLABS_VOICE_IDS`), first one marked default (VOX-4, spec W5) | 200 |
+| `GET /voices` | Configured voice ids (`ELEVENLABS_VOICE_IDS`), first one marked default (VOX-4; built in week 5, also used by Story mode) | 200 |
 | `POST /projects/{id}/assets/search` | Find footage for all scenes | 202 |
 | `GET /projects/{id}/scenes/{scene_id}/assets` | Up to 6 candidates | 200 |
 | `POST /projects/{id}/scenes/{scene_id}/assets/select` | Body: `asset_id` | 200 |
@@ -528,7 +528,6 @@ Story mode routes (ADR 0005):
 | `POST /stories/{id}/characters/reorder` | Body: `character_ids[]` | 200 |
 | `POST /stories/{id}/characters/{cid}/reference-image` | Generate the reference portrait. Body: `instruction?` | 202 |
 | `POST /stories/{id}/characters/{cid}/reference-image/approve` | Approve the current reference | 200 |
-| `GET /voices` | Configured voices | 200 |
 | `POST /voices/{voice_id}/preview` | Signed URL of a cached preview clip | 200 |
 | `POST /stories/{id}/plan` | Generate the episode plan | 202 |
 | `GET /stories/{id}/plan`, `PATCH /stories/{id}/plan/{n}` | Read; edit one episode's plan | 200 |
