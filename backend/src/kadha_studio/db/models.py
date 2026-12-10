@@ -33,6 +33,7 @@ from kadha_studio.core.domain import (
     UnitType,
 )
 from kadha_studio.core.errors import ErrorCode
+from kadha_studio.core.lines import NARRATOR, narration_of
 
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
@@ -152,12 +153,16 @@ class Scene(TimestampMixin, Base):
         ForeignKey("scripts.id", ondelete="CASCADE"), index=True
     )
     position: Mapped[int] = mapped_column(Integer)
-    narration: Mapped[str] = mapped_column(String(600))
+    lines: Mapped[list[Any]] = mapped_column(default=list)  # [{speaker, text}], ADR 0005
     visual_description: Mapped[str] = mapped_column(String(600))
     on_screen_text: Mapped[str | None] = mapped_column(String(600))
     search_keywords: Mapped[list[Any]] = mapped_column(default=list)
     est_duration_s: Mapped[float] = mapped_column(Float)
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    @property
+    def narration(self) -> str:
+        return narration_of(self.lines)
 
 
 class Asset(TimestampMixin, Base):
@@ -188,6 +193,8 @@ class Voiceover(TimestampMixin, Base):
     )
     provider: Mapped[str] = mapped_column(String(32))
     model: Mapped[str] = mapped_column(String(64))
+    line_index: Mapped[int] = mapped_column(Integer, default=0)
+    speaker: Mapped[str] = mapped_column(String(64), default=NARRATOR)
     voice_id: Mapped[str] = mapped_column(String(128))
     text_hash: Mapped[str] = mapped_column(String(64), index=True)
     storage_key: Mapped[str] = mapped_column(String(512))

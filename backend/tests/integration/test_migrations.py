@@ -1,6 +1,7 @@
 """W1-AC8: migrations apply cleanly, match the models, and seed the AUTH-1 user."""
 
 import asyncio
+import uuid
 from pathlib import Path
 
 import pytest
@@ -66,3 +67,50 @@ def test_downgrade_and_upgrade_again(migrated: str) -> None:
     config = alembic_config(migrated)
     command.downgrade(config, "base")
     command.upgrade(config, "head")
+
+
+def test_scene_narration_becomes_lines_and_back(migrated: str) -> None:
+    """W5-AC1: 0002 turns each narration into one narrator line; the downgrade restores it."""
+    config = alembic_config(migrated)
+    narration = r'Braces {x}, a backslash \ and "quotes" 🙂'
+    ids = {"p": uuid.uuid4(), "s": uuid.uuid4(), "c": uuid.uuid4(), "u": FIXED_USER_ID}
+
+    async def run(sql: str) -> list[tuple[object, ...]]:
+        engine = create_async_engine(migrated)
+        try:
+            async with engine.begin() as conn:
+                result = await conn.execute(text(sql), {**ids, "n": narration})
+                return [tuple(row) for row in result] if result.returns_rows else []
+        finally:
+            await engine.dispose()
+
+    command.downgrade(config, "0001")
+    try:
+        asyncio.run(
+            run(
+                "INSERT INTO projects (id, user_id, title, language, target_seconds, status)"
+                " VALUES (:p, :u, 't', 'en', 60, 'SCRIPTED')"
+            )
+        )
+        asyncio.run(
+            run(
+                "INSERT INTO scripts (id, project_id, version, title, language, est_total_seconds)"
+                " VALUES (:s, :p, 1, 't', 'en', 3)"
+            )
+        )
+        asyncio.run(
+            run(
+                "INSERT INTO scenes (id, script_id, position, narration, visual_description,"
+                " search_keywords, est_duration_s, locked)"
+                " VALUES (:c, :s, 0, :n, 'v', '[]', 3, false)"
+            )
+        )
+        command.upgrade(config, "0002")
+        lines = asyncio.run(run("SELECT lines FROM scenes WHERE id = :c"))
+        assert lines == [([{"speaker": "narrator", "text": narration}],)]
+
+        command.downgrade(config, "0001")
+        assert asyncio.run(run("SELECT narration FROM scenes WHERE id = :c")) == [(narration,)]
+    finally:
+        command.upgrade(config, "head")
+        asyncio.run(run("DELETE FROM projects WHERE id = :p"))

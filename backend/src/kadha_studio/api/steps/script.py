@@ -12,6 +12,7 @@ from uuid import UUID
 from kadha_studio.api.container import Container
 from kadha_studio.core.errors import ErrorCode, KadhaError
 from kadha_studio.core.idempotency import OutputRef
+from kadha_studio.core.lines import single_line
 from kadha_studio.core.text import ensure_opening, estimate_seconds
 from kadha_studio.db.models import Hook, Topic
 from kadha_studio.db.projects import get_project
@@ -55,12 +56,12 @@ def _opening_scene(scene: SceneDraft, hook: str) -> SceneValues:
     duration = scene.est_duration_s
     if narration != scene.narration:
         duration = round(duration + estimate_seconds(hook), 1)
-    return _values(scene, narration=narration, est_duration_s=duration)
+    return _values(scene, lines=single_line(narration), est_duration_s=duration)
 
 
 def _values(scene: SceneDraft, **changes: Any) -> SceneValues:
     base = SceneValues(
-        narration=scene.narration.strip(),
+        lines=single_line(scene.narration),
         visual_description=scene.visual_description.strip(),
         on_screen_text=(scene.on_screen_text or "").strip() or None,
         search_keywords=[k.strip() for k in scene.search_keywords if k.strip()],

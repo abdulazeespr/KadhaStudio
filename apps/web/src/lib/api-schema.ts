@@ -427,6 +427,13 @@ export interface components {
              */
             hook_id: string;
         };
+        /** Line */
+        Line: {
+            /** Speaker */
+            speaker: string;
+            /** Text */
+            text: string;
+        };
         /** Progress */
         Progress: {
             /** Done */
@@ -561,8 +568,12 @@ export interface components {
         /**
          * SceneEdit
          * @description SCR-5 edits and the lock flag (SCR-6). Give at least one field.
+         *
+         *     `narration` sets a Single scene's one narrator line; `lines` sets the lines (ADR 0005).
          */
         SceneEdit: {
+            /** Lines */
+            lines?: components["schemas"]["Line"][] | null;
             /** Locked */
             locked?: boolean | null;
             /** Narration */
@@ -581,6 +592,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Lines */
+            lines: components["schemas"]["Line"][];
             /** Locked */
             locked: boolean;
             /** Narration */

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kadha_studio.api import schemas
 from kadha_studio.api.projects import Deps
 from kadha_studio.core.errors import ErrorCode, KadhaError
+from kadha_studio.core.lines import Line, narration_of, single_line, single_problems
 from kadha_studio.core.state_machine import script_edited
 from kadha_studio.core.text import ensure_opening, estimate_seconds
 from kadha_studio.db.models import Hook, Scene, Script
@@ -92,6 +93,19 @@ async def _save(
 # --- SCR-5: edit, and the lock flag --------------------------------------------------------
 
 
+def _requested_lines(body: schemas.SceneEdit) -> tuple[Line, ...] | None:
+    """The scene's new lines from `narration` or `lines`; every project is a Single for now."""
+    if body.narration is not None:
+        return single_line(body.narration)
+    if body.lines is None:
+        return None
+    lines = tuple(Line(speaker=line.speaker, text=line.text.strip()) for line in body.lines)
+    problems = single_problems(lines)
+    if problems:
+        raise KadhaError(ErrorCode.VALIDATION_ERROR, "; ".join(problems))
+    return lines
+
+
 @router.patch(
     "/{project_id}/scenes/{scene_id}", response_model=schemas.ScriptOut, operation_id="editScene"
 )
@@ -103,15 +117,14 @@ async def edit_scene(
         i = _index(scenes, scene_id)
         edit = values[i]
         fields = body.model_fields_set
-        if "narration" in fields and body.narration is not None:
-            narration = body.narration.strip()
-            if narration != edit.narration:
-                # Speaking time follows the words (PRD 13.2); voiceover replaces it later.
-                edit = replace(
-                    edit,
-                    narration=narration,
-                    est_duration_s=max(MIN_EST_S, estimate_seconds(narration)),
-                )
+        lines = _requested_lines(body)
+        if lines is not None and lines != edit.lines:
+            # Speaking time follows the words (PRD 13.2); voiceover replaces it later.
+            edit = replace(
+                edit,
+                lines=lines,
+                est_duration_s=max(MIN_EST_S, estimate_seconds(narration_of(lines))),
+            )
         if "visual_description" in fields and body.visual_description is not None:
             edit = replace(edit, visual_description=body.visual_description.strip())
         if "on_screen_text" in fields:
@@ -217,7 +230,7 @@ async def regenerate_scene(
     if hook_text:
         narration = ensure_opening(narration, hook_text)
     fresh = SceneValues(
-        narration=narration,
+        lines=single_line(narration),
         visual_description=draft.visual_description.strip(),
         on_screen_text=(draft.on_screen_text or "").strip() or None,
         search_keywords=[k.strip() for k in draft.search_keywords if k.strip()],

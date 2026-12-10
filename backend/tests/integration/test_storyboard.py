@@ -246,3 +246,43 @@ def test_retry_resumes_the_failed_step(migrated_url: str, tmp_path: Path) -> Non
 def test_retry_needs_a_failed_project(harness: Harness) -> None:
     pid = scripted(harness)
     assert harness.client.post(f"{BASE}/{pid}/retry").status_code == 409
+
+
+# --- Scene lines (spec W5 3.1, ADR 0005) ---------------------------------------------------
+
+
+def test_script_returns_lines_and_narration(harness: Harness) -> None:
+    pid = scripted(harness)
+    for scene in script(harness, pid)["scenes"]:
+        assert scene["lines"] == [{"speaker": "narrator", "text": scene["narration"]}]
+
+
+def test_edit_with_one_narrator_line_makes_a_new_version(harness: Harness) -> None:
+    pid = scripted(harness)
+    scene = script(harness, pid)["scenes"][1]
+    line = {"speaker": "narrator", "text": "  Two small hearts pump blood to the gills. "}
+    r = patch(harness, pid, scene["id"], lines=[line])
+    assert r.status_code == 200, r.text
+    edited = r.json()["scenes"][1]
+    assert r.json()["version"] == 2
+    assert edited["lines"] == [{"speaker": "narrator", "text": line["text"].strip()}]
+    assert edited["narration"] == "Two small hearts pump blood to the gills."
+    assert edited["est_duration_s"] == 3.2
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"lines": [{"speaker": "narrator", "text": "One."}, {"speaker": "narrator", "text": "2"}]},
+        {"lines": [{"speaker": "someone", "text": "Hello."}]},
+        {"lines": [{"speaker": "narrator", "text": "  "}]},
+        {"lines": []},
+        {"narration": "Hello.", "lines": [{"speaker": "narrator", "text": "Hello."}]},
+    ],
+)
+def test_bad_lines_on_a_single_are_422(harness: Harness, body: dict[str, Any]) -> None:
+    pid = scripted(harness)
+    scene = script(harness, pid)["scenes"][0]
+    response = patch(harness, pid, scene["id"], **body)
+    assert response.status_code == 422, response.text
+    assert script(harness, pid)["version"] == 1

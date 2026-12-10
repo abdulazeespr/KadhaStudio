@@ -206,6 +206,28 @@
         "title": "HookSelect",
         "type": "object"
       },
+      "Line": {
+        "properties": {
+          "speaker": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Speaker",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "speaker",
+          "text"
+        ],
+        "title": "Line",
+        "type": "object"
+      },
       "Progress": {
         "properties": {
           "done": {
@@ -624,8 +646,24 @@
         "type": "object"
       },
       "SceneEdit": {
-        "description": "SCR-5 edits and the lock flag (SCR-6). Give at least one field.",
+        "description": "SCR-5 edits and the lock flag (SCR-6). Give at least one field.\n\n`narration` sets a Single scene's one narrator line; `lines` sets the lines (ADR 0005).",
         "properties": {
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Line"
+                },
+                "maxItems": 6,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
           "locked": {
             "anyOf": [
               {
@@ -690,6 +728,13 @@
             "title": "Id",
             "type": "string"
           },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/Line"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
           "locked": {
             "title": "Locked",
             "type": "boolean"
@@ -728,6 +773,7 @@
         "required": [
           "id",
           "position",
+          "lines",
           "narration",
           "visual_description",
           "on_screen_text",

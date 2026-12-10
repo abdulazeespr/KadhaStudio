@@ -5,23 +5,28 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kadha_studio.core.lines import Line, lines_from_json, lines_to_json, narration_of
 from kadha_studio.db.models import Scene, Script
 from kadha_studio.db.projects import latest_script
 
 
 @dataclass(frozen=True, slots=True)
 class SceneValues:
-    narration: str
+    lines: tuple[Line, ...]
     visual_description: str
     on_screen_text: str | None
     search_keywords: list[str]
     est_duration_s: float
     locked: bool = False
 
+    @property
+    def narration(self) -> str:
+        return narration_of(self.lines)
+
     @classmethod
     def of(cls, scene: Scene) -> "SceneValues":
         return cls(
-            narration=scene.narration,
+            lines=lines_from_json(scene.lines),
             visual_description=scene.visual_description,
             on_screen_text=scene.on_screen_text,
             search_keywords=list(scene.search_keywords),
@@ -55,7 +60,7 @@ async def add_script_version(
         Scene(
             script_id=script.id,
             position=position,
-            narration=values.narration,
+            lines=lines_to_json(values.lines),
             visual_description=values.visual_description,
             on_screen_text=values.on_screen_text,
             search_keywords=values.search_keywords,

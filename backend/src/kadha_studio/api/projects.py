@@ -14,6 +14,7 @@ from kadha_studio.api.steps import validate_step
 from kadha_studio.core.domain import FIXED_USER_ID, ProjectStatus, StepName, StepState
 from kadha_studio.core.errors import ErrorCode, KadhaError
 from kadha_studio.core.events import STEP_EVENTS
+from kadha_studio.core.lines import single_line
 from kadha_studio.core.progress import current_step, step_states
 from kadha_studio.core.state_machine import retry, script_edited
 from kadha_studio.core.text import estimate_seconds, replace_opening
@@ -283,7 +284,7 @@ async def select_hook(project_id: UUID, body: schemas.HookSelect, container: Dep
             delta = estimate_seconds(opening) - estimate_seconds(scenes[0].narration)
             values[0] = replace(
                 values[0],
-                narration=opening,
+                lines=single_line(opening),
                 est_duration_s=max(1.0, round(values[0].est_duration_s + delta, 1)),
             )
             await add_script_version(

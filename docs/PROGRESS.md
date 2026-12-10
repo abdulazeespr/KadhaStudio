@@ -8,7 +8,7 @@ Tracks the PRD section 18 build plan. Each week has a spec in `docs/specs/`. A w
 | 2 | Walking skeleton: fake pipeline renders a placeholder MP4 end to end | `PRJ-1`, `PRJ-2`, `RND-1`, `RND-2` | [week-02](specs/week-02-walking-skeleton.md) | ✅ Done (2026-12-09) |
 | 3 | Real research and script (Tavily, Gemini) | `RES-*`, `SCR-1`–`SCR-4` | [week-03](specs/week-03-research-and-script.md) | ✅ Done (2026-12-09); live check pending keys |
 | 4 | Storyboard editor, script versions, plan export. **v0.1** | `SCR-5`–`SCR-8`, `UI-1`–`UI-3` | [week-04](specs/week-04-storyboard.md) | ✅ Done (2026-12-09), **v0.1** |
-| 5 | Pexels assets, ElevenLabs voiceover per line (ADR 0005) | `AST-*`, `VOX-1`–`VOX-5`, `VOX-7` | — | ⏳ Next |
+| 5 | Pexels assets, ElevenLabs voiceover per line (ADR 0005) | `AST-*`, `VOX-1`–`VOX-5`, `VOX-7` | [week-05](specs/week-05-assets-and-voiceover.md) | 📝 Spec drafted (2026-12-10) |
 | 6 | Remotion renderer, animated captions with speaker colors, and render (ADR 0004, 0005) | `CAP-*` (incl. `CAP-5`), `VOX-6`, `RND-3`–`RND-9` | — | Not started |
 | 7 | Hardening: retries, idempotency, limits, progress UI | `OPS-1`–`OPS-3`, `UI-2`, `NFR-3`, `NFR-5` | — | Not started |
 | 8 | PoC review, demo, README. **v0.2** | `SC-*`, `UI-4`, `EXP-*` | — | Not started |

@@ -37,7 +37,11 @@ async def prepare(
         language = (await get_project(session, project_id)).language
         script, scenes = await require_script(session, project_id)
         script_id = script.id
-        texts = [(scene.id, scene.narration) for scene in scenes]
+        texts = [
+            (scene.id, index, str(line["speaker"]), str(line["text"]))
+            for scene in scenes
+            for index, line in enumerate(scene.lines)
+        ]
     inputs = {
         "script_id": script_id,
         "scenes": texts,
@@ -49,19 +53,21 @@ async def prepare(
     async def handler() -> OutputRef:
         tts, storage = container.providers.tts, container.providers.storage
         ids: list[str] = []
-        for scene_id, narration in texts:
+        for scene_id, line_index, speaker, text in texts:
             speech = await tts.synthesize(
-                text=narration, language=language, voice_id=voice_id, model=model
+                text=text, language=language, voice_id=voice_id, model=model
             )
-            key = f"projects/{project_id}/voice/{scene_id}.{speech.audio_format}"
+            key = f"projects/{project_id}/voice/{scene_id}-{line_index}.{speech.audio_format}"
             await storage.put(key, speech.audio, CONTENT_TYPES[speech.audio_format])
             async with container.sessions() as session:
                 row = Voiceover(
                     scene_id=scene_id,
+                    line_index=line_index,
+                    speaker=speaker,
                     provider=container.tts_provider_name,
                     model=model,
                     voice_id=voice_id,
-                    text_hash=hashlib.sha256(narration.encode("utf-8")).hexdigest(),
+                    text_hash=hashlib.sha256(text.encode("utf-8")).hexdigest(),
                     storage_key=key,
                     audio_format=speech.audio_format,
                     duration_s=speech.duration_s,

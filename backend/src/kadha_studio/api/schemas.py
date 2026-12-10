@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from kadha_studio.core.domain import ProjectStatus, StepName, StepState
+from kadha_studio.core.lines import MAX_LINES, Line
 from kadha_studio.prompts.rules import MAX_HOOK_WORDS
 
 
@@ -148,7 +149,8 @@ class SceneOut(BaseModel):
 
     id: UUID
     position: int
-    narration: str
+    lines: list[Line]
+    narration: str  # the line texts joined (ADR 0005)
     visual_description: str
     on_screen_text: str | None
     search_keywords: list[str]
@@ -169,9 +171,13 @@ class ScriptOut(BaseModel):
 
 
 class SceneEdit(BaseModel):
-    """SCR-5 edits and the lock flag (SCR-6). Give at least one field."""
+    """SCR-5 edits and the lock flag (SCR-6). Give at least one field.
+
+    `narration` sets a Single scene's one narrator line; `lines` sets the lines (ADR 0005).
+    """
 
     narration: str | None = Field(default=None, min_length=1, max_length=2000)
+    lines: list[Line] | None = Field(default=None, min_length=1, max_length=MAX_LINES)
     visual_description: str | None = Field(default=None, min_length=1, max_length=1000)
     on_screen_text: str | None = Field(default=None, max_length=200)  # "" clears it
     locked: bool | None = None
@@ -183,6 +189,10 @@ class SceneEdit(BaseModel):
         for name in ("narration", "visual_description"):
             if name in self.model_fields_set and not (getattr(self, name) or "").strip():
                 raise ValueError(f"{name} cannot be empty")
+        if self.narration is not None and self.lines is not None:
+            raise ValueError("Give narration or lines, not both")
+        if self.lines is not None and any(not line.text.strip() for line in self.lines):
+            raise ValueError("A line cannot be empty")
         return self
 
 
