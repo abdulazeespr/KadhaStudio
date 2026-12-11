@@ -47,10 +47,14 @@ async def test_renderer_rejects_plans_over_the_maximum(tmp_path: Path) -> None:
         position=0,
         duration_s=50,
         audio=[AudioPart(key="a.wav", duration_s=50)],
-        asset_key=None,
-        asset_kind=None,
     )
-    plan = RenderPlan(project_id="p", script_version=1, scenes=[scene, scene], output_key="o.mp4")
+    plan = RenderPlan(
+        project_id="p",
+        script_version=1,
+        scenes=[scene, scene],
+        output_key="o.mp4",
+        thumbnail_key="o.jpg",
+    )
     renderer = FfmpegRenderer(FakeStorage(tmp_path), max_seconds=90)
     with pytest.raises(KadhaError) as caught:
         await renderer.render(plan)

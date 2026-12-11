@@ -1,5 +1,6 @@
 """Render step (PRD section 9.2, 14). Runs only in the worker (RND-2)."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -9,18 +10,37 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from kadha_studio.adapters.ffmpeg import FfmpegRenderer
+from kadha_studio.adapters.ffmpeg.renderer import Progress
+from kadha_studio.adapters.remotion import RemotionRenderer
 from kadha_studio.config.settings import Settings
 from kadha_studio.core.domain import AssetKind, StepName, StepState
 from kadha_studio.core.errors import ErrorCode, KadhaError
 from kadha_studio.core.idempotency import OutputRef
-from kadha_studio.core.ports import StorageProvider
-from kadha_studio.core.render_plan import AudioPart, RenderPlan, RenderScene
+from kadha_studio.core.ports import Renderer, StorageProvider, WordTiming
+from kadha_studio.core.render_plan import AudioPart, RenderAsset, RenderPlan, RenderScene
 from kadha_studio.core.timing import scene_duration
-from kadha_studio.core.voice import LineAudio, assemble_scene, audio_parts
-from kadha_studio.db.models import Asset, RenderJob
+from kadha_studio.core.voice import LineAudio, assemble_scene, audio_parts, checked_timings
+from kadha_studio.db.models import Asset, RenderJob, Voiceover
 from kadha_studio.db.projects import require_script
 from kadha_studio.db.step_runner import check_can_run, run_project_step
 from kadha_studio.db.voiceovers import scene_voice_lines
+
+RendererFactory = Callable[[Settings, StorageProvider, Progress], Renderer]
+
+
+def make_renderer(settings: Settings, storage: StorageProvider, progress: Progress) -> Renderer:
+    """`RENDERER` picks Remotion (default) or the FFmpeg fallback (RND-8)."""
+    max_seconds = float(settings.max_video_seconds)
+    if settings.renderer == "ffmpeg":
+        return FfmpegRenderer(storage, max_seconds=max_seconds, progress=progress)
+    return RemotionRenderer(
+        storage,
+        bundle_dir=settings.remotion_bundle_dir,
+        project_dir=settings.remotion_bundle_dir.parent,
+        concurrency=settings.remotion_concurrency,
+        max_seconds=max_seconds,
+        progress=progress,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +48,7 @@ class WorkerContainer:
     settings: Settings
     sessions: async_sessionmaker[AsyncSession]
     storage: StorageProvider
+    renderer_factory: RendererFactory = make_renderer
 
 
 async def build_plan(sessions: async_sessionmaker[AsyncSession], project_id: UUID) -> RenderPlan:
@@ -41,37 +62,54 @@ async def build_plan(sessions: async_sessionmaker[AsyncSession], project_id: UUI
                 raise KadhaError(
                     ErrorCode.INVALID_STATE, f"Scene {scene.position} has no voiceover"
                 )
-            lines = [
-                (
-                    v.storage_key,
-                    LineAudio(speaker=v.speaker, duration_s=v.duration_s, word_timings=[]),
-                )
-                for v in voices
-            ]
-            duration = scene_duration(assemble_scene([line for _, line in lines]).duration_s)
+            texts = [line["text"] for line in scene.lines]
+            lines = [(v.storage_key, _line_audio(v, texts)) for v in voices]
+            voice = assemble_scene([line for _, line in lines])
+            duration = scene_duration(voice.duration_s)
             asset = await session.scalar(
                 select(Asset)
                 .where(Asset.scene_id == scene.id, Asset.is_selected.is_(True))
                 .order_by(Asset.created_at.desc())
                 .limit(1)
             )
-            usable = asset is not None and asset.storage_key is not None
             planned.append(
                 RenderScene(
                     position=scene.position,
                     duration_s=duration,
                     audio=[AudioPart(key=k, duration_s=d) for k, d in audio_parts(lines, duration)],
-                    asset_key=asset.storage_key if usable and asset else None,
-                    asset_kind=AssetKind(asset.kind) if usable and asset else None,
+                    asset=_render_asset(asset),
                     on_screen_text=scene.on_screen_text,
+                    words=voice.words,
                 )
             )
+        base = f"projects/{project_id}/renders/v{script.version}"
         return RenderPlan(
             project_id=str(project_id),
             script_version=script.version,
             scenes=planned,
-            output_key=f"projects/{project_id}/renders/v{script.version}.mp4",
+            output_key=f"{base}.mp4",
+            thumbnail_key=f"{base}.jpg",
         )
+
+
+def _line_audio(voice: Voiceover, texts: list[str]) -> LineAudio:
+    """Stored timings checked again (VOX-6): rows from before week 6 were never checked."""
+    text = texts[voice.line_index] if voice.line_index < len(texts) else ""
+    stored = [WordTiming.model_validate(t) for t in voice.word_timings]
+    timings, _ = checked_timings(stored, text, voice.duration_s)
+    return LineAudio(speaker=voice.speaker, duration_s=voice.duration_s, word_timings=timings)
+
+
+def _render_asset(asset: Asset | None) -> RenderAsset | None:
+    if asset is None or asset.storage_key is None:
+        return None
+    return RenderAsset(
+        key=asset.storage_key,
+        kind=AssetKind(asset.kind),
+        width=asset.width,
+        height=asset.height,
+        duration_s=asset.duration_s,
+    )
 
 
 async def _finish(sessions: async_sessionmaker[AsyncSession], job_id: UUID, **values: Any) -> None:
@@ -93,7 +131,12 @@ async def run_render(
     inputs = {
         "script_version": plan.script_version,
         "scenes": [
-            (s.position, [(a.key, a.duration_s) for a in s.audio], s.asset_key, s.duration_s)
+            (
+                s.position,
+                [(a.key, a.duration_s) for a in s.audio],
+                s.asset.key if s.asset else None,
+                s.duration_s,
+            )
             for s in plan.scenes
         ],
     }
@@ -114,11 +157,7 @@ async def run_render(
         async def progress(done: int, total: int) -> None:
             await _finish(sessions, job_id, progress={"done": done, "total": total})
 
-        renderer = FfmpegRenderer(
-            container.storage,
-            max_seconds=float(container.settings.max_video_seconds),
-            progress=progress,
-        )
+        renderer = container.renderer_factory(container.settings, container.storage, progress)
         try:
             result = await renderer.render(plan)
         except KadhaError as exc:

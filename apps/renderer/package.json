@@ -1,0 +1,29 @@
+{
+  "name": "kadha-studio-renderer",
+  "version": "0.0.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "bundle": "remotion bundle src/index.ts --out-dir build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "stills": "node scripts/check-stills.ts",
+    "smoke": "node scripts/smoke-render.ts"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.549",
+    "@remotion/fonts": "4.0.549",
+    "@remotion/renderer": "4.0.549",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.549",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "typescript": "^5.9.3"
+  }
+}

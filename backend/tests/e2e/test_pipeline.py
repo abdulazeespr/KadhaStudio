@@ -15,6 +15,7 @@ from uuid import UUID
 
 import pytest
 
+from kadha_studio.config.settings import Settings
 from kadha_studio.core.domain import StepName
 from kadha_studio.core.events import STEP_EVENTS
 from kadha_studio.core.timing import scene_duration
@@ -27,6 +28,19 @@ pytestmark = pytest.mark.skipif(
 )
 
 BASE = "/api/v1/projects"
+
+
+BUNDLE = Settings(_env_file=None).remotion_bundle_dir  # type: ignore[call-arg]
+RENDERERS = [
+    "ffmpeg",
+    pytest.param(
+        "remotion",
+        marks=pytest.mark.skipif(
+            not (BUNDLE / "index.html").exists(),
+            reason="needs the Remotion bundle (runs in the worker image, W6-AC12)",
+        ),
+    ),
+]
 
 
 def wire_worker(h: Harness) -> None:
@@ -63,8 +77,11 @@ def probe(path: Path) -> dict[str, Any]:
     return result
 
 
-def test_e2e_1_fake_pipeline_renders_an_mp4(migrated_url: str, tmp_path: Path) -> None:
-    with api_harness(migrated_url, tmp_path) as h:
+@pytest.mark.parametrize("renderer", RENDERERS)
+def test_e2e_1_fake_pipeline_renders_an_mp4(
+    migrated_url: str, tmp_path: Path, renderer: str
+) -> None:
+    with api_harness(migrated_url, tmp_path, renderer=renderer) as h:
         wire_worker(h)
         client = h.client
         pid = client.post(BASE, json={"title": "E2E", "topic_input": "octopus hearts"}).json()["id"]
@@ -109,3 +126,4 @@ def test_e2e_1_fake_pipeline_renders_an_mp4(migrated_url: str, tmp_path: Path) -
     assert streams["audio"]["sample_rate"] == "48000"
     assert streams["audio"]["channels"] == 2
     assert abs(float(info["format"]["duration"]) - expected) <= 1.0  # RND-1
+    assert video.with_suffix(".jpg").read_bytes()[:3] == b"\xff\xd8\xff"  # RND-7: a JPEG

@@ -92,6 +92,30 @@ def even_timings(text: str, duration_s: float) -> list[WordTiming]:
     ]
 
 
+TIMING_TOLERANCE_S = 0.05
+
+
+def timings_valid(timings: Sequence[WordTiming], duration_s: float) -> bool:
+    """VOX-6: at least one word, `0 <= start <= end`, starts never go back, inside the audio."""
+    if not timings:
+        return False
+    previous_start = 0.0
+    for t in timings:
+        if t.start_s < previous_start or t.start_s > t.end_s:
+            return False
+        previous_start = t.start_s
+    return timings[-1].end_s <= duration_s + TIMING_TOLERANCE_S
+
+
+def checked_timings(
+    timings: Sequence[WordTiming], text: str, duration_s: float
+) -> tuple[list[WordTiming], bool]:
+    """Timings to use and whether they are estimated (VOX-6, spec W6 4.1)."""
+    if timings_valid(timings, duration_s):
+        return list(timings), False
+    return even_timings(text, duration_s), True
+
+
 def voice_text_hash(text: str, language: str, requested_model: str) -> str:
     """Cache key part for one line (VOX-2, spec W5 3.2.3).
 

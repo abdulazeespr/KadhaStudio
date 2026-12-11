@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     elevenlabs_voice_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
     pexels_api_key: SecretStr | None = None
 
+    renderer: Literal["remotion", "ffmpeg"] = "remotion"
+    remotion_concurrency: int = Field(default=2, ge=1, le=16)
+    # The prebuilt bundle; its parent is the renderer project with the Remotion CLI (ADR 0007).
+    remotion_bundle_dir: Path = Path("/app/renderer/build")
+
     max_video_seconds: int = Field(default=90, ge=1, le=90)
     daily_llm_call_limit: int = Field(default=200, ge=0)
     daily_tts_character_limit: int = Field(default=10_000, ge=0)

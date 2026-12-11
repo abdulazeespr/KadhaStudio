@@ -110,10 +110,32 @@ def build_audio_cmd(
     return [*args, "-filter_complex", ";".join(filters), "-map", "[aout]", str(output)]
 
 
+def filter_path(path: Path) -> str:
+    """A path as a filter option value: backslash, colon and quote escaped."""
+    return str(path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+
+
 def build_final_cmd(
-    *, video: Path, audio: Path, duration_s: float, output: Path, ffmpeg: str = "ffmpeg"
+    *,
+    video: Path,
+    audio: Path,
+    duration_s: float,
+    output: Path,
+    captions: Path | None = None,
+    fonts_dir: Path | None = None,
+    ffmpeg: str = "ffmpeg",
 ) -> list[str]:
-    """Mux and encode to the PRD section 14 output settings. Captions are added in week 6."""
+    """Mux and encode to the PRD section 14 output settings.
+
+    With `captions`, burn that ASS file using only the fonts in `fonts_dir` (FFmpeg fallback,
+    RND-8). The Remotion renderer draws captions into the frames and passes none.
+    """
+    burn: list[str] = []
+    if captions is not None:
+        ass = f"ass=filename={filter_path(captions)}"
+        if fonts_dir is not None:
+            ass += f":fontsdir={filter_path(fonts_dir)}"
+        burn = ["-vf", ass]
     return [
         ffmpeg,
         *_BASE,
@@ -125,6 +147,7 @@ def build_final_cmd(
         "0:v:0",
         "-map",
         "1:a:0",
+        *burn,
         "-c:v",
         "libx264",
         "-preset",
@@ -149,3 +172,8 @@ def build_final_cmd(
         "+faststart",
         str(output),
     ]
+
+
+def build_thumbnail_cmd(*, video: Path, output: Path, ffmpeg: str = "ffmpeg") -> list[str]:
+    """A JPEG of the first frame (RND-7)."""
+    return [ffmpeg, *_BASE, "-i", str(video), "-frames:v", "1", "-q:v", "3", str(output)]

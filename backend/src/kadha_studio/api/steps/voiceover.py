@@ -17,7 +17,7 @@ from kadha_studio.core.domain import UnitType
 from kadha_studio.core.errors import ErrorCode, KadhaError
 from kadha_studio.core.idempotency import OutputRef
 from kadha_studio.core.usage import check_daily_limit
-from kadha_studio.core.voice import even_timings, voice_text_hash
+from kadha_studio.core.voice import checked_timings, voice_text_hash
 from kadha_studio.db.models import Voiceover
 from kadha_studio.db.projects import get_project, require_script
 from kadha_studio.db.step_runner import StepHandler
@@ -134,9 +134,7 @@ async def _voice_line(
     speech = await container.providers.tts.synthesize(
         text=job.text, language=language, voice_id=voice_id, model=model
     )
-    timings, estimated = speech.word_timings, False
-    if not timings:
-        timings, estimated = even_timings(job.text, speech.duration_s), True
+    timings, estimated = checked_timings(speech.word_timings, job.text, speech.duration_s)
     key = f"projects/{project_id}/voice/{job.text_hash}-{voice_id}.{speech.audio_format}"
     await container.providers.storage.put(key, speech.audio, CONTENT_TYPES[speech.audio_format])
     provider = container.tts_provider_name

@@ -1,0 +1,83 @@
+{
+  "asset": {
+    "duration_s": 12.0,
+    "file": "media-0123456789abcdef.mp4",
+    "height": 1920,
+    "kind": "video",
+    "width": 1080
+  },
+  "cues": [
+    {
+      "color": "#FFFFFF",
+      "end_s": 1.05,
+      "speaker": "narrator",
+      "start_s": 0.0,
+      "words": [
+        {
+          "end_s": 0.3,
+          "start_s": 0.0,
+          "text": "An"
+        },
+        {
+          "end_s": 0.65,
+          "start_s": 0.35,
+          "text": "octopus"
+        },
+        {
+          "end_s": 1.0,
+          "start_s": 0.7,
+          "text": "has"
+        }
+      ]
+    },
+    {
+      "color": "#FFFFFF",
+      "end_s": 2.1,
+      "speaker": "narrator",
+      "start_s": 1.05,
+      "words": [
+        {
+          "end_s": 1.35,
+          "start_s": 1.05,
+          "text": "three"
+        },
+        {
+          "end_s": 1.7,
+          "start_s": 1.4,
+          "text": "hearts"
+        },
+        {
+          "end_s": 2.05,
+          "start_s": 1.75,
+          "text": "and"
+        }
+      ]
+    },
+    {
+      "color": "#FFFFFF",
+      "end_s": 2.75,
+      "speaker": "narrator",
+      "start_s": 2.1,
+      "words": [
+        {
+          "end_s": 2.4,
+          "start_s": 2.1,
+          "text": "blue"
+        },
+        {
+          "end_s": 2.75,
+          "start_s": 2.45,
+          "text": "blood."
+        }
+      ]
+    }
+  ],
+  "duration_s": 4.25,
+  "fade_in": false,
+  "on_screen_text": "3 hearts",
+  "theme": {
+    "accent": "#FACC15",
+    "background_bottom": "#111827",
+    "background_top": "#1F2937"
+  }
+}

@@ -9,7 +9,7 @@ Tracks the PRD section 18 build plan. Each week has a spec in `docs/specs/`. A w
 | 3 | Real research and script (Tavily, Gemini) | `RES-*`, `SCR-1`–`SCR-4` | [week-03](specs/week-03-research-and-script.md) | ✅ Done (2026-12-09); live check pending keys |
 | 4 | Storyboard editor, script versions, plan export. **v0.1** | `SCR-5`–`SCR-8`, `UI-1`–`UI-3` | [week-04](specs/week-04-storyboard.md) | ✅ Done (2026-12-09), **v0.1** |
 | 5 | Pexels assets, ElevenLabs voiceover per line (ADR 0005) | `AST-*`, `VOX-1`–`VOX-5`, `VOX-7` | [week-05](specs/week-05-assets-and-voiceover.md) | 🚧 In progress: steps 1–4 built; live check paused (no ElevenLabs or Pexels keys yet) |
-| 6 | Remotion renderer, animated captions with speaker colors, and render (ADR 0004, 0005) | `CAP-*` (incl. `CAP-5`), `VOX-6`, `RND-3`–`RND-9` | — | Not started |
+| 6 | Remotion renderer, animated captions with speaker colors, and render (ADR 0004, 0005) | `CAP-*` (incl. `CAP-5`), `VOX-6`, `RND-3`–`RND-9` | [week-06](specs/week-06-remotion-and-captions.md) | 🚧 In progress: spec written |
 | 7 | Hardening: retries, idempotency, limits, progress UI | `OPS-1`–`OPS-3`, `UI-2`, `NFR-3`, `NFR-5` | — | Not started |
 | 8 | PoC review, demo, README. **v0.2** | `SC-*`, `UI-4`, `EXP-*` | — | Not started |
 | 9 | Story setup: Story, brief, story research agent, workspace shell | `STY-*`, `UI-6` (part) | — | Not started |

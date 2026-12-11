@@ -1,0 +1,84 @@
+[
+  {
+    "color": "#FFFFFF",
+    "end_s": 0.9,
+    "speaker": "narrator",
+    "start_s": 0.0,
+    "words": [
+      {
+        "end_s": 0.28,
+        "start_s": 0.0,
+        "text": "The"
+      },
+      {
+        "end_s": 0.58,
+        "start_s": 0.3,
+        "text": "storm"
+      },
+      {
+        "end_s": 0.88,
+        "start_s": 0.6,
+        "text": "reached"
+      }
+    ]
+  },
+  {
+    "color": "#FFFFFF",
+    "end_s": 1.8,
+    "speaker": "narrator",
+    "start_s": 0.9,
+    "words": [
+      {
+        "end_s": 1.18,
+        "start_s": 0.9,
+        "text": "the"
+      },
+      {
+        "end_s": 1.48,
+        "start_s": 1.2,
+        "text": "harbour"
+      },
+      {
+        "end_s": 1.78,
+        "start_s": 1.5,
+        "text": "at"
+      }
+    ]
+  },
+  {
+    "color": "#FFFFFF",
+    "end_s": 2.15,
+    "speaker": "narrator",
+    "start_s": 1.8,
+    "words": [
+      {
+        "end_s": 2.08,
+        "start_s": 1.8,
+        "text": "dusk."
+      }
+    ]
+  },
+  {
+    "color": "#F472B6",
+    "end_s": 3.05,
+    "speaker": "asha",
+    "start_s": 2.15,
+    "words": [
+      {
+        "end_s": 2.35,
+        "start_s": 2.15,
+        "text": "Get"
+      },
+      {
+        "end_s": 2.65,
+        "start_s": 2.35,
+        "text": "inside,"
+      },
+      {
+        "end_s": 3.05,
+        "start_s": 2.7,
+        "text": "now!"
+      }
+    ]
+  }
+]

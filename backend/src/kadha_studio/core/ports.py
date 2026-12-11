@@ -1,10 +1,11 @@
 """Provider ports (PRD section 12). Every port has a real adapter and a fake in `adapters/`."""
 
-from typing import Literal, Protocol, TypeVar
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel
 
-from kadha_studio.core.render_plan import RenderPlan, RenderResult
+if TYPE_CHECKING:  # render_plan uses core.voice, which uses WordTiming from here
+    from kadha_studio.core.render_plan import RenderPlan, RenderResult
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -80,4 +81,4 @@ class StorageProvider(Protocol):
 
 
 class Renderer(Protocol):
-    async def render(self, plan: RenderPlan) -> RenderResult: ...
+    async def render(self, plan: "RenderPlan") -> "RenderResult": ...

@@ -1,0 +1,65 @@
+{
+  "asset": {
+    "duration_s": null,
+    "file": "media-fedcba9876543210.jpg",
+    "height": 1800,
+    "kind": "image",
+    "width": 1200
+  },
+  "cues": [
+    {
+      "color": "#FFFFFF",
+      "end_s": 1.05,
+      "speaker": "narrator",
+      "start_s": 0.0,
+      "words": [
+        {
+          "end_s": 0.3,
+          "start_s": 0.0,
+          "text": "Two"
+        },
+        {
+          "end_s": 0.65,
+          "start_s": 0.35,
+          "text": "pump"
+        },
+        {
+          "end_s": 1.0,
+          "start_s": 0.7,
+          "text": "blood"
+        }
+      ]
+    },
+    {
+      "color": "#FFFFFF",
+      "end_s": 2.05,
+      "speaker": "narrator",
+      "start_s": 1.05,
+      "words": [
+        {
+          "end_s": 1.35,
+          "start_s": 1.05,
+          "text": "to"
+        },
+        {
+          "end_s": 1.7,
+          "start_s": 1.4,
+          "text": "the"
+        },
+        {
+          "end_s": 2.05,
+          "start_s": 1.75,
+          "text": "gills."
+        }
+      ]
+    }
+  ],
+  "duration_s": 3.0,
+  "fade_in": true,
+  "on_screen_text": null,
+  "theme": {
+    "accent": "#FACC15",
+    "background_bottom": "#111827",
+    "background_top": "#1F2937"
+  }
+}
